@@ -10,7 +10,7 @@
  *   access  how the money can be found today (see docs/ROADMAP.md):
  *           ASSISTED        user searches on the official site
  *           USER_AUTHORIZED user signs in with their own account (e.g. Login.gov)
- *           API / BULK_DATA reserved for authorized integrations (none yet)
+ *           API / BULK_DATA handled in separate discovery panels
  *   free    true when searching/claiming on that site is free of charge
  *   rel     profile tags that suggest the source is worth a look
  *           (a suggestion only, never an eligibility decision)
@@ -154,7 +154,7 @@
         url: "https://www.askebsa.dol.gov/AbandonedPlanSearch", host: "askebsa.dol.gov" }),
     S({ id: "nrurb", cat: "retirement", type: "commercial", rel: ["retirement", "worked"], legacy: "c9_0",
         name: "National Registry of Unclaimed Retirement Benefits",
-        what: "A privately run registry that some plan sponsors report to. Free to search.",
+        what: "A private registry used by some plan sponsors. Check its current access terms.",
         url: "https://www.unclaimedretirementbenefits.com", host: "unclaimedretirementbenefits.com" }),
     S({ id: "opm-retirement", cat: "retirement", type: "gov", free: true, rel: ["fedrr"], legacy: "c9_3",
         name: "OPM: federal retirement",
@@ -227,7 +227,7 @@
     S({ id: "va-unclaimed-insurance", cat: "veterans", type: "gov", free: true, rel: ["veteran"], legacy: "c15_0",
         name: "VA: unclaimed insurance funds",
         what: "Insurance payouts and dividends owed to veterans and beneficiaries.",
-        url: "https://www.benefits.va.gov/insurance/unclaimed_funds.asp", host: "benefits.va.gov" }),
+        url: "https://www.insurance.va.gov/UnclaimedFunds/Search", host: "insurance.va.gov", checked: "2026-12-18" }),
     S({ id: "dfas-retired", cat: "veterans", type: "gov", free: true, rel: ["veteran"], legacy: "c15_1",
         name: "DFAS: retired military pay",
         what: "Retired and former military pay accounts.",
@@ -354,7 +354,7 @@
         url: "https://www.energystar.gov/rebate-finder", host: "energystar.gov" }),
     S({ id: "energy-credits", cat: "rebates", type: "gov", free: true, rel: ["homeowner"], legacy: "c17_1",
         name: "Energy.gov: home energy savings",
-        what: "Federal guidance on home energy tax credits and savings.",
+        what: "Check rebates separately from tax credits and confirm the applicable year.",
         url: "https://www.energy.gov/save", host: "energy.gov" }),
 
     // assistance
@@ -396,7 +396,7 @@
     // crowdfunding
     S({ id: "gofundme", cat: "crowdfunding", type: "commercial", legacy: "c24_0",
         name: "GoFundMe",
-        what: "Raise money from people who choose to give. Platform and payment fees apply to donations.",
+        what: "Raise money from people who choose to give. Review the current transaction fees before starting a fundraiser.",
         url: "https://www.gofundme.com", host: "gofundme.com" }),
     S({ id: "guaranteed-income", cat: "crowdfunding", type: "nonprofit", rel: ["lowincome"], legacy: "c24_1",
         name: "Guaranteed-income pilots",

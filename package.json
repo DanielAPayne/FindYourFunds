@@ -1,12 +1,13 @@
 {
   "name": "find-your-funds",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "private": true,
   "description": "A free worklist for finding money that may be owed to you.",
   "license": "UNLICENSED",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node --test test/core.test.js test/leads.test.js test/fdic.test.js test/local.test.js",
+    "test": "node --test test/*.test.js && npm run check:data",
+    "check:data": "node scripts/validate-data.mjs",
     "build:whd": "node scripts/build-whd.mjs",
     "build:fdic": "node scripts/build-fdic.mjs",
     "check-links": "node scripts/check-links.mjs",

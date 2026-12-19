@@ -24,7 +24,7 @@
       claim: "Email Ramsey County Finance at askba@ramseycounty.us. A lost or destroyed check needs an affidavit.", claimUrl: "https://data.ramseycountymn.gov/d/ea8s-irrm" },
     { id: "marin-ca", platform: "socrata", place: "Marin County", state: "CA", domain: "data.marincounty.gov", dataset: "er4x-svwp",
       what: "County checks not cashed within six months", names: ["vendor_name"], amount: "amount", date: "check_date",
-      claim: "Lost or uncashed checks can be reissued with an affidavit up to 2 years and 6 months after issue; older checks need the original.",
+      claim: "Check the current county instructions for replacement requirements.",
       claimUrl: "https://www.marincounty.gov/departments/finance/accounts-payable/request-payment/replace-lost-or-outdated-check" },
     { id: "sonoma-ca", platform: "socrata", place: "Sonoma County", state: "CA", domain: "data.sonomacounty.ca.gov", dataset: "7zt2-w5w6",
       what: "Stale-dated county checks (private payments such as welfare and payroll are not listed)", names: ["payeename"], amount: "issueamount", date: "issuedate",
@@ -58,10 +58,13 @@
   ];
 
   /* Uppercase words, letters/digits/&'.- only. Anything else is dropped, which also keeps queries safe. */
-  function cleanWords(s) {
-    return String(s || "").toUpperCase().replace(/[^A-Z0-9&'.\- ]+/g, " ").split(/\s+/).map((w) => w.replace(/^[.'-]+|[.'-]+$/g, "")).filter(Boolean);
+  function fold(s) {
+    return String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toUpperCase();
   }
-  function wordsOf(s) { return String(s || "").toUpperCase().replace(/[^A-Z0-9&]+/g, " ").split(" ").filter(Boolean); }
+  function cleanWords(s) {
+    return fold(s).replace(/’/g, "\x27").replace(/[^A-Z0-9&'.\- ]+/g, " ").split(/\s+/).map((w) => w.replace(/^[.'-]+|[.'-]+$/g, "")).filter(Boolean);
+  }
+  function wordsOf(s) { return fold(s).replace(/[\x27’]/g, "").replace(/[^A-Z0-9&]+/g, " ").split(" ").filter(Boolean); }
   function sqlString(s) { return "'" + String(s).replace(/'/g, "''") + "'"; }
   const soqlString = sqlString;
 
@@ -75,14 +78,20 @@
   function buildWhere(src, query) {
     const { last, first } = queryWords(query);
     if (!last.length || last.join("").length < 2) return null;
-    const key = last.slice().sort((a, b) => b.length - a.length)[0];
+    const key = cleanWords(query.last).join(" ").split(/[^A-Z0-9&]+/).sort((a, b) => b.length - a.length)[0];
     const like = (f, v) => `upper(${f}) like ${sqlString("%" + v + "%")}`;
     const anyName = (v) => {
       const fields = src.names || [src.last];
       const parts = fields.map((f) => like(f, v));
       return parts.length > 1 ? `(${parts.join(" OR ")})` : parts[0];
     };
-    const conds = [anyName(key)];
+    // Keep the provider query broad enough for an accented spelling or
+    // an apostrophe omitted in the query. Recheck full words on the device.
+    const raw = String(query.last).normalize("NFC").toUpperCase().match(/[\p{L}\p{N}]+/gu) || [];
+    const variants = new Set([key]);
+    for (const word of raw) if (fold(word) === key) variants.add(word);
+    if (/^O[BCDFGHJKLMNPQRSTVWXYZ][A-Z]{2,}$/.test(key)) variants.add(key.slice(1));
+    const conds = [variants.size > 1 ? "(" + [...variants].map(anyName).join(" OR ") + ")" : anyName(key)];
     // A first name narrows big lists on the server too (an initial is enough to match).
     if (first) conds.push(src.first ? like(src.first, first[0]) : anyName(first[0]));
     return conds.join(" AND ");
@@ -126,14 +135,28 @@
         row = [];
       } else field += c;
     }
+    if (q) throw new Error("Unclosed CSV field");
     if (field !== "" || row.length) { row.push(field); rows.push(row); }
     if (!rows.length) return [];
     const header = rows[0].map((h) => h.trim());
+    if (new Set(header).size !== header.length || rows.slice(1).some((r) => r.length !== header.length))
+      throw new Error("Inconsistent CSV columns");
     return rows.slice(1).map((r) => Object.fromEntries(header.map((h, i) => [h, r[i] === undefined ? "" : r[i]])));
   }
 
   /* Raw response -> { rows, truncated }. Throws on an error response. */
   function parseLocalResponse(src, body) {
+    const result = decode(src, body);
+    const { rows } = result;
+    if (src.platform === "csv" && (!rows.length || selectFields(src).some((f) => !Object.hasOwn(rows[0], f))))
+      throw new Error("Missing records or changed CSV columns.");
+    for (const row of rows) {
+      if (!row || typeof row !== "object" || !(src.names || [src.last]).some((f) =>
+        typeof row[f] === "string" && row[f].trim())) throw new Error("No usable payee.");
+    }
+    return result;
+  }
+  function decode(src, body) {
     if (src.platform === "csv") {
       if (typeof body !== "string") throw new Error("Unexpected response from " + src.place);
       return { rows: parseCsv(body), truncated: false };
@@ -166,7 +189,7 @@
     const { last, first } = queryWords(query);
     if (!recWords.length || !last.length) return false;
     const used = new Set();
-    for (const lw of last) {
+    for (const lw of [...last].sort((a, b) => b.length - a.length)) {
       const i = recWords.findIndex((w, idx) => !used.has(idx) && w.startsWith(lw));
       if (i < 0) return false;
       used.add(i);
@@ -183,6 +206,10 @@
   }
   /* ISO string, epoch milliseconds (ArcGIS), or MM/DD/YYYY -> YYYY-MM-DD. */
   function toDate(v) {
+    const date = datePart(v);
+    return date && Number.isFinite(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date ? date : "";
+  }
+  function datePart(v) {
     if (v === undefined || v === null || v === "") return "";
     if (typeof v === "number") { const d = new Date(v); return isNaN(d) ? "" : d.toISOString().slice(0, 10); }
     let m = String(v).match(/^(\d{4}-\d{2}-\d{2})/);

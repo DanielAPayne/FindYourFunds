@@ -4,9 +4,6 @@
   const R = window.FYFRegistry;
   const C = window.FYFCore;
 
-  const K_RECORDS = "fyf-records-v3";
-  const K_PROFILE = "found-money-profile-v1";
-  const K_LEGACY = "found-money-track-v2";
 
   const tagIds = R.PROFILE_TAGS.map((t) => t.id);
   const catById = Object.fromEntries(R.CATEGORIES.map((c) => [c.id, c]));
@@ -26,40 +23,91 @@
   }
 
   // ---------- storage ----------
-  let storageOk = true;
-  function load(key) {
-    try { const v = localStorage.getItem(key); return v ? JSON.parse(v) : null; } catch (e) { return null; }
+  // A draft stays editable and exportable even when persistent storage fails.
+  const Store = window.FYFStore;
+  let base = null, pending = 0, dirty = false, replacing = false;
+  try { base = Store.read(localStorage); }
+  catch { warn("Stored data could not be read. It has been left untouched. This tab cannot save changes."); }
+  let { records, profile } = structuredClone(base?.data || Store.state());
+  const draft = () => ({ records, profile });
+  function warn(message) {
+    $("storageWarn").hidden = false;
+    $("storageProblem").textContent = message;
+    $("saveStatus").textContent = message;
+    $("saveStatus").className = "error";
   }
-  function save(key, val) {
-    try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch (e) { storageOk = false; showStorageWarning(); return false; }
+  if (!navigator.locks) warn("This browser lacks safe cross-tab saving. Use a current browser over HTTPS or export your edits.");
+  if (base?.legacy) {
+    $("migrateNote").textContent = "Earlier tracking loaded. Check your claims and keep a backup before editing. Retired sources remain in your backup.";
+    $("migrateNote").hidden = false;
   }
-  try { localStorage.setItem("fyf-probe", "1"); localStorage.removeItem("fyf-probe"); } catch (e) { storageOk = false; }
+  $("undoTools").hidden = !base?.previous;
+  function rec(key) { return records[key] ??= C.emptyClaim(); }
+  function syncRemote(next) {
+    const changes = new Set();
+    for (const key of new Set([...Object.keys(records), ...Object.keys(next.records)])) {
+      if (!Store.same(records[key], next.records[key])) changes.add(C.sourceOf(key));
+    }
+    records = structuredClone(next.records);
+    profile = structuredClone(next.profile);
+    for (const id of changes) if (cards[id]) renderClaims(id);
+    chips.querySelectorAll(".chip").forEach((b, i) => b.setAttribute("aria-pressed", String(!!profile[tagIds[i]])));
+    if (changes.size) updateTotals();
+    applyView();
+  }
+  async function persist() {
+    if (replacing) return false;
+    dirty = true;
+    if (!base || !navigator.locks) return false;
+    pending++;
+    $("saveStatus").textContent = "Saving…";
+    try {
+      return await navigator.locks.request(Store.KEY, () => {
+        // Snapshot the latest edits inside the critical section. Nothing
+        // asynchronous is allowed between the comparison and verified write.
+        const { next, cleanupFailed } = Store.commit(localStorage, base, draft());
+        base = next;
+        dirty = false;
+        if (!Store.same(next.data, draft())) syncRemote(next.data);
+        $("storageWarn").hidden = true;
+        $("saveStatus").className = "";
+        $("saveStatus").textContent = "Saved on this device";
+        if (cleanupFailed) warn("Saved, but earlier storage could not be removed. Check site storage.");
+        return true;
+      });
+    } catch (e) {
+      warn("Unsaved edits. " + e.message);
+      return false;
+    } finally { pending--; }
+  }
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty || pending) { e.preventDefault(); e.returnValue = ""; }
+  });
+  window.addEventListener("storage", (e) => {
+    if ((e.key === Store.KEY || e.key === null) && !dirty) {
+      warn("Tracking changed in another tab. Reload to see the latest version before continuing.");
+    }
+  });
+  $("reloadTracking").onclick = () => location.reload();
 
-  let records = C.sanitizeRecords(load(K_RECORDS));
-  let migrated = 0;
-  if (!load(K_RECORDS)) {
-    const old = load(K_LEGACY);
-    if (old) {
-      records = C.migrateLegacy(old, C.buildLegacyMap(R.SOURCES, R.LEGACY_ALIASES), Object.keys(R.LEGACY_ALIASES));
-      migrated = Object.keys(records).filter((id) => sourceIds.includes(id)).length;
-      save(K_RECORDS, records);
+  async function replaceState(mode, state, expected) {
+    if (!base || !navigator.locks || dirty || pending || replacing)
+      return setMsg("Resolve any unsaved edits before replacing tracking.", true);
+    if (expected !== base) return setMsg("Tracking changed. Review the backup again.", true);
+    replacing = true;
+    document.querySelector(".wrap").inert = true;
+    try {
+      const result = await navigator.locks.request(Store.KEY, () => Store.commit(localStorage, base, state, mode));
+      base = result.next;
+      if (result.cleanupFailed) alert("Current tracking updated, but older storage could not be removed. Check site storage.");
+      location.reload();
+    } catch (e) {
+      replacing = false;
+      document.querySelector(".wrap").inert = false;
+      setMsg("Could not complete the change. " + e.message, true);
     }
   }
-  let profile = C.sanitizeProfile(load(K_PROFILE), tagIds);
 
-  function rec(id) { return records[id] || (records[id] = { status: "todo", amount: "", ref: "", notes: "" }); }
-  function persist() { save(K_RECORDS, records); }
-
-  function showStorageWarning() {
-    const w = $("storageWarn");
-    if (w) w.hidden = false;
-  }
-  if (!storageOk) showStorageWarning();
-  if (migrated > 0) {
-    const m = $("migrateNote");
-    m.textContent = `Your earlier tracking for ${migrated} source${migrated === 1 ? "" : "s"} was moved to the new format. Statuses were mapped conservatively (nothing was marked as received), so check them.`;
-    m.hidden = false;
-  }
 
   // ---------- profile chips ----------
   const chips = $("chips");
@@ -68,7 +116,7 @@
     b.addEventListener("click", () => {
       if (profile[t.id]) delete profile[t.id]; else profile[t.id] = true;
       b.setAttribute("aria-pressed", profile[t.id] ? "true" : "false");
-      save(K_PROFILE, profile);
+      persist();
       applyView();
     });
     chips.append(b);
@@ -84,7 +132,7 @@
       sub: "Not money you are owed. You earn these by doing something, so read the terms." },
   ];
 
-  const cards = {};          // id -> {card, sel, money, amt, amtErr, ref, notes}
+  const cards = {};          // source ID -> card, claim container, badges and metadata
   const sectionEls = [];     // {kindId, el, catEls:[{el, ids}]}
   const list = $("list");
 
@@ -109,7 +157,6 @@
   }
 
   function buildCard(s) {
-    const r = rec(s.id);
     const badges = el("div", { class: "badges" },
       el("span", { class: "badge type-" + s.type, text: R.TYPE_LABELS[s.type] }),
       s.free ? el("span", { class: "badge free", text: "Free to search" }) : null);
@@ -122,52 +169,149 @@
 
     const meta = el("p", { class: "meta", text: `${R.ACCESS_LABELS[s.access]} · Link checked ${fmtDate(s.checked)}` });
 
-    const stId = "st-" + s.id, amtId = "amt-" + s.id, refId = "ref-" + s.id, notesId = "notes-" + s.id;
-    const sel = el("select", { id: stId });
-    for (const st of C.STATUSES) sel.append(el("option", { value: st.v, text: st.label }));
-    sel.value = C.STATUS_BY[r.status] ? r.status : "todo";
-
-    const amt = el("input", { id: amtId, class: "amt", inputmode: "decimal", autocomplete: "off", placeholder: "0.00", value: r.amount || "" });
-    const amtErr = el("span", { class: "field-err", id: amtId + "-err", role: "alert" });
-    amt.setAttribute("aria-describedby", amtId + "-err");
-    const ref = el("input", { id: refId, autocomplete: "off", placeholder: "Property ID or claim #", value: r.ref || "" });
-    const notes = el("input", { id: notesId, class: "notes-in", autocomplete: "off", placeholder: "Dates, contacts, what's needed", value: r.notes || "" });
-
-    const money = el("div", { class: "money" },
-      el("div", { class: "field" }, el("label", { for: amtId, text: "Amount" }), amt, amtErr),
-      el("div", { class: "field" }, el("label", { for: refId, text: "Reference" }), ref));
-
-    const track = el("div", { class: "track" },
-      el("div", { class: "field" }, el("label", { for: stId, text: "Status" }), sel),
-      money,
-      el("div", { class: "field grow" }, el("label", { for: notesId, text: "Notes" }), notes));
-
+    const entries = el("div");
+    const add = el("button", { type: "button", class: "linkbtn add-claim", text: "+ Add another claim" });
     const card = el("article", { class: "card", "data-id": s.id },
       el("div", { class: "card-top" }, el("h4", { text: s.name }), badges),
       el("p", { class: "what", text: s.what }),
-      el("div", { class: "card-links" }, link, meta),
-      track);
-
-    sel.addEventListener("change", () => { r.status = sel.value; refreshCard(s.id); persist(); updateTotals(); });
-    amt.addEventListener("input", () => { r.amount = amt.value; refreshCard(s.id); persist(); updateTotals(); });
-    ref.addEventListener("input", () => { r.ref = ref.value; persist(); updateTotals(); });
-    notes.addEventListener("input", () => { r.notes = notes.value; persist(); });
-
-    cards[s.id] = { card, sel, money, amt, amtErr, may, source: s };
-    refreshCard(s.id);
+      el("div", { class: "card-links" }, link, meta), entries, add);
+    cards[s.id] = { card, entries, may, source: s };
+    add.onclick = () => {
+      const key = s.id + ":" + crypto.randomUUID();
+      rec(key);
+      renderClaims(s.id);
+      persist();
+      $("st-" + key).focus();
+    };
+    renderClaims(s.id);
     return card;
   }
 
-  function refreshCard(id) {
-    const c = cards[id];
-    const r = rec(id);
-    const st = C.statusInfo(r.status);
-    c.card.dataset.status = st.v;
-    c.money.hidden = !st.bucket;
-    const p = C.parseAmount(r.amount);
-    c.amtErr.textContent = st.bucket && p.error ? p.error : "";
-    c.amt.setAttribute("aria-invalid", st.bucket && p.error ? "true" : "false");
+  function keysFor(id) {
+    return [id, ...Object.keys(records).filter((k) => k.startsWith(id + ":"))];
   }
+  function renderClaims(id) {
+    const { card, entries } = cards[id];
+    const keys = keysFor(id);
+    card.dataset.status = records[id]?.status || "todo";
+    entries.replaceChildren(...keys.map((key, i) => buildClaim(id, key, i, keys.length)));
+  }
+
+  function buildClaim(id, key, index, count) {
+    const r = records[key] || C.emptyClaim();
+    const field = (title, input, grow) => el("div", { class: "field" + (grow ? " grow" : "") },
+      el("label", { for: input.id, text: title }), input);
+    const input = (name, value, placeholder = "") => el("input", {
+      id: name + "-" + key, value, placeholder, autocomplete: "off"
+    });
+    const sel = el("select", { id: "st-" + key });
+    for (const st of C.STATUSES) sel.append(el("option", { value: st.v, text: st.label }));
+    sel.value = r.status;
+    const amt = input("amt", r.amount, "0.00");
+    amt.className = "amt";
+    amt.inputMode = "decimal";
+    const ref = input("ref", r.ref, "Property ID or claim #");
+    const notes = el("textarea", { id: "notes-" + key, rows: 2, autocomplete: "off", placeholder: "Dates, contacts, next step" });
+    notes.value = r.notes;
+    const group = input("group", r.group || "", "Optional shared label");
+    const separate = input("separate", "");
+    separate.type = "checkbox";
+    separate.checked = !!r.separate;
+    const grouping = el("details", { class: "resolution" },
+      el("summary", { text: "Resolve duplicates" }),
+      el("p", { class: "hint", text: "Use the same label on two sightings to count them once. For unrelated claims with the same reference, mark one as separate." }),
+      field("Shared claim label", group),
+      el("label", { class: "toggle" }, separate, " Count separately"));
+    const problem = el("span", { id: amt.id + "-err", role: "alert", class: "field-err" });
+    amt.setAttribute("aria-describedby", problem.id);
+    const money = el("div", { class: "money" }, field("Amount ($)", amt), field("Reference", ref), grouping);
+    const payments = el("div", { class: "payment" });
+    const track = el("div", { class: "track", "data-claim": key }, field(count > 1 ? "Claim " + (index + 1) + " status" : "Status", sel),
+      field("Notes", notes, true), money, problem, payments);
+    function refresh() {
+      const actual = records[key] || C.emptyClaim();
+      money.hidden = !C.statusInfo(actual.status).bucket;
+      grouping.hidden = money.hidden;
+      separate.disabled = !!group.value.trim();
+      group.disabled = separate.checked;
+      payments.hidden = actual.status !== "approved";
+      if (!index) cards[id].card.dataset.status = actual.status;
+      const b = C.balance(actual);
+      problem.textContent = b.error || "";
+      problem.hidden = !b.error;
+      amt.setAttribute("aria-invalid", String(!!b.error));
+      if (!payments.hidden) renderPayments(actual, b);
+      else payments.replaceChildren();
+    }
+    function changed(patch) {
+      Object.assign(rec(key), patch);
+      refresh();
+      updateTotals();
+      persist();
+    }
+    function renderPayments(actual, b) {
+      const paid = actual.payments || [];
+      sel.disabled = paid.length > 0;
+      amt.readOnly = paid.length > 0;
+      const heading = b.bucket ? "Paid " + C.formatCents(b.paid) + " · Outstanding " + C.formatCents(b.cents - b.paid)
+        : "Enter the full approved amount to record partial payments.";
+      payments.replaceChildren(el("p", { class: "hint", text: heading }));
+      sel.querySelector('[value="approved"]').textContent = paid.length && b.paid === b.cents
+        ? "Paid in full" : paid.length ? "Partially paid" : C.STATUS_BY.approved.label;
+      if (paid.length) payments.append(el("p", { class: "hint", text: "Payments reduce the approved balance. Undo the latest payment to correct the history." }));
+      paid.forEach((p, i) => {
+        const line = el("div", { class: "row", text: [p.date, C.formatCents(C.parseAmount(p.amount).cents), p.note].filter(Boolean).join(" · ") });
+        if (i === paid.length - 1) {
+          const undo = el("button", { type: "button", class: "linkbtn", text: "Undo payment" });
+          undo.onclick = () => {
+            if (confirm("Remove this payment entry?")) changed({ payments: paid.slice(0, -1) });
+          };
+          line.append(undo);
+        }
+        payments.append(line);
+      });
+      if (!(b.cents > 0)) return;
+      const date = input("date", "");
+      date.type = "date";
+      const now = new Date();
+      date.value = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+      const amount = input("payment", "", "0.00"), note = input("memo", "", "Optional");
+      amount.inputMode = "decimal";
+      const add = el("button", { type: "button", class: "btn", text: "Record payment" });
+      add.onclick = () => {
+        const entry = { amount: amount.value, note: note.value, date: date.value };
+        const list = [...paid, entry];
+        const error = C.balance({ ...records[key], payments: list }).error;
+        if (error || !date.value) {
+          problem.textContent = error || "Choose a payment date.";
+          problem.hidden = false;
+          return;
+        }
+        changed({ payments: list });
+      };
+      payments.append(el("div", { class: "row" }, field("Paid on", date), field("Payment ($)", amount), field("Memo", note), add));
+    }
+    sel.onchange = () => changed({ status: sel.value });
+    amt.oninput = () => changed({ amount: amt.value });
+    ref.oninput = () => { rec(key).ref = ref.value; updateTotals(); persist(); };
+    group.oninput = () => { rec(key).group = group.value; separate.disabled = !!group.value.trim(); updateTotals(); persist(); };
+    separate.onchange = () => { rec(key).separate = separate.checked; group.disabled = separate.checked; updateTotals(); persist(); };
+    notes.oninput = () => { rec(key).notes = notes.value; persist(); };
+    if (index) {
+      const remove = el("button", { type: "button", class: "linkbtn", text: "Remove claim " + (index + 1) });
+      remove.onclick = () => {
+        if (!confirm("Remove this claim and all its payments?")) return;
+        delete records[key];
+        renderClaims(id);
+        persist();
+        updateTotals();
+      };
+      track.append(remove);
+    }
+    refresh();
+    return track;
+  }
+
 
   function fmtDate(iso) {
     const [y, m, d] = iso.split("-").map(Number);
@@ -193,7 +337,15 @@
       if (may) mayCount++;
       c.may.hidden = !may;
       const tagged = s.rel && s.rel.length > 0;
-      const show = C.matchesQuery(s, catById[s.cat].title, q.value) && !(only.checked && tagged && !may);
+      const filter = $("claimFilter").value;
+      const matching = !filter || keysFor(id).some((k) => {
+        const r = records[k];
+        return (filter === "saved" ? r && (r.status !== "todo" || r.notes || r.amount || r.ref)
+          : filter === "received" && r?.payments?.length ? C.balance(r).paid > 0
+          : filter === "approved" && r?.payments?.length ? C.balance(r).paid < C.balance(r).cents
+          : (r?.status || "todo") === filter);
+      });
+      const show = matching && C.matchesQuery(s, catById[s.cat].title, q.value) && !(only.checked && tagged && !may);
       c.card.hidden = !show;
       if (show) visible++;
     }
@@ -209,11 +361,21 @@
     $("empty").hidden = visible > 0;
     $("mayInfo").textContent = active ? `${mayCount} source${mayCount === 1 ? "" : "s"} tagged for your situation` : "";
   }
+  for (const st of C.STATUSES) $("claimFilter").append(el("option", { value: st.v, text: st.label }));
+  $("claimFilter").onchange = applyView;
+  $("showSaved").onclick = () => {
+    only.checked = false;
+    q.value = "";
+    $("claimFilter").value = "saved";
+    applyView();
+    $("tracking").scrollIntoView();
+    $("claimFilter").focus({ preventScroll: true });
+  };
   q.addEventListener("input", applyView);
   only.addEventListener("change", applyView);
   $("clearProfile").addEventListener("click", () => {
     profile = {};
-    save(K_PROFILE, profile);
+    persist();
     chips.querySelectorAll(".chip").forEach((b) => b.setAttribute("aria-pressed", "false"));
     applyView();
   });
@@ -223,13 +385,22 @@
     const t = C.computeTotals(records, sourceIds);
     for (const b of C.BUCKETS) $("t-" + b).textContent = C.formatCents(t.buckets[b]);
     const c = t.counts;
-    $("coverage").textContent = `${c.searched} of ${c.total} searched` +
+    $("coverage").textContent = `${c.searched} of ${c.total} sources marked searched` +
       (c.noMatch ? ` · ${c.noMatch} no match` : "") +
       (c.unavailable ? ` · ${c.unavailable} couldn't be completed` : "");
     $("fill").style.width = (c.total ? (c.searched / c.total) * 100 : 0) + "%";
     const warn = [];
     if (t.invalid.length) warn.push(`${t.invalid.length} amount${t.invalid.length === 1 ? " isn't" : "s aren't"} a valid number and ${t.invalid.length === 1 ? "is" : "are"} left out.`);
-    if (t.duplicates.length) warn.push(`${t.duplicates.length} reference number${t.duplicates.length === 1 ? " appears" : "s appear"} on more than one source and ${t.duplicates.length === 1 ? "is" : "are"} counted once.`);
+    const identify = (key) => {
+      const id = C.sourceOf(key);
+      return cards[id].source.name + " #" + (keysFor(id).indexOf(key) + 1);
+    };
+    for (const d of t.duplicates) {
+      warn.push(identify(d.first) + " and " + identify(d.id) + (d.conflict ? " disagree." : " share a claim. Counted once."));
+    }
+    if (t.ambiguous.length) warn.push("Totals exclude unresolved claims. Review " + t.ambiguous.map(identify).join(", ") + ".");
+    if (t.duplicates.length || t.ambiguous.length) warn.push("Use Resolve duplicates on each card.");
+    if (Object.values(t.buckets).includes(null)) warn.push("Total exceeds exact currency limits.");
     $("ledgerWarn").textContent = warn.join(" ");
     $("ledgerWarn").hidden = warn.length === 0;
   }
@@ -238,6 +409,7 @@
   const panels = ["backupPanel", "restorePanel", "clearPanel"];
   function openPanel(id) {
     for (const p of panels) $(p).hidden = p !== id ? true : !$(p).hidden;
+    invalidatePreview();
     setMsg("");
     const opened = $(id);
     if (!opened.hidden) { const f = opened.querySelector("input, textarea, button"); if (f) f.focus(); }
@@ -254,7 +426,16 @@
   }
 
   async function backupText(pass) {
-    const b = await C.makeBackup({ records, profile }, pass);
+    if (pending) throw new Error("Wait for saving to finish, then try again.");
+    // If another tab updated the saved version, export its latest data.
+    // A conflicted local draft can still be kept as a separate file.
+    let snapshot = draft();
+    if (base && !dirty && navigator.locks) {
+      const live = await navigator.locks.request(Store.KEY, () => Store.read(localStorage));
+      if (live.epoch !== base.epoch) throw new Error("Tracking was replaced. Reload before exporting.");
+      snapshot = live.data;
+    }
+    const b = await C.makeBackup(snapshot, pass);
     return JSON.stringify(b, null, 2);
   }
   function download(name, text) {
@@ -276,7 +457,9 @@
   }
   $("backupDownload").addEventListener("click", () => doDownload("backupPass"));
   $("backupCopy").addEventListener("click", async () => {
-    const text = await backupText($("backupPass").value);
+    let text;
+    try { text = await backupText($("backupPass").value); }
+    catch (e) { setMsg(e.message, true); return; }
     const out = $("backupText");
     out.value = text;
     out.hidden = false;
@@ -284,30 +467,74 @@
     catch (e) { out.select(); setMsg("Select the text below and copy it."); }
   });
 
-  $("restoreFile").addEventListener("change", async (ev) => {
-    const f = ev.target.files && ev.target.files[0];
-    if (f) $("restoreText").value = await f.text();
-  });
-  $("restoreGo").addEventListener("click", async () => {
+  let preview = null, selection = 0;
+  function invalidatePreview() {
+    selection++;
+    preview = null;
+    $("confirmRestore").hidden = true;
+    $("restoreSummary").textContent = "";
+  }
+  $("restoreFile").onchange = async (ev) => {
+    invalidatePreview();
+    const request = selection;
+    const f = ev.target.files[0];
+    $("restoreText").value = "";
+    if (!f) return;
     try {
-      const state = await C.readBackup($("restoreText").value, $("restorePass").value);
-      records = state.records;
-      profile = C.sanitizeProfile(state.profile, tagIds);
-      save(K_RECORDS, records);
-      save(K_PROFILE, profile);
-      location.reload();
+      const text = await f.text();
+      if (request === selection) $("restoreText").value = text;
+    } catch { setMsg("Cannot read file. Your tracking is unchanged.", true); }
+  };
+  $("restoreText").oninput = invalidatePreview;
+  $("restorePass").oninput = invalidatePreview;
+  $("restoreGo").onclick = async () => {
+    invalidatePreview();
+    const request = selection;
+    const expected = base;
+    try {
+      const state = Store.check(await C.readBackup($("restoreText").value, $("restorePass").value), true);
+      if (request !== selection) return;
+      const count = Object.values(state.records).filter((r) => r.notes || r.amount || r.ref || r.status !== "todo").length;
+      const tags = Object.values(state.profile).filter(Boolean).length;
+      if (!count && !tags) throw new Error("This backup is empty. Use Clear all if you intend to delete tracking.");
+      preview = { state, expected };
+      $("restoreSummary").textContent = count + " entries and " + tags + " tags will replace your tracking. A local undo copy will remain until removed or replaced.";
+      $("confirmRestore").hidden = false;
+      setMsg("");
     } catch (e) { setMsg(e.message, true); }
-  });
-
-  $("clearBackupFirst").addEventListener("click", () => doDownload(null));
-  $("clearGo").addEventListener("click", () => {
-    try { localStorage.removeItem(K_RECORDS); localStorage.removeItem(K_PROFILE); localStorage.removeItem(K_LEGACY); } catch (e) { /* ignore */ }
-    location.reload();
-  });
+  };
+  $("confirmRestore").onclick = () => {
+    if (preview) replaceState("restore", preview.state, preview.expected);
+  };
+  $("undoRestore").onclick = () => {
+    if (confirm("Discard changes since restore and return to the previous tracking?")) replaceState("undo", null, base);
+  };
+  $("forgetUndo").onclick = () => {
+    if (confirm("Delete the local undo copy?")) replaceState("forget", null, base);
+  };
+  $("clearBackupFirst").onclick = () => doDownload("clearPass");
+  $("clearGo").onclick = () => replaceState("clear", null, base);
 
   // ---------- back-wage lead finder ----------
   const Lx = window.FYFLeads;
   const WOW_URL = "https://www.dol.gov/agencies/whd/wow";
+  let wageRequest = 0, bankRequest = 0, localRequest = 0;
+  function pageResults(list, items, render) {
+    let pos = 0;
+    const more = el("button", { type: "button", class: "btn" });
+    const tail = el("li", null, more);
+    function next() {
+      tail.remove();
+      const end = Math.min(items.length, pos + 25);
+      while (pos < end) list.append(render(items[pos++]));
+      if (pos < items.length) {
+        more.textContent = `Show more (${pos} of ${items.length})`;
+        list.append(tail);
+      }
+    }
+    more.onclick = next;
+    next();
+  }
   const shardCache = {};
   let whdIndex = null;
 
@@ -325,11 +552,14 @@
       if (!res.ok) throw new Error("missing");
       const idx = await res.json();
       if (!idx || idx.format !== "fyf-whd-index" || idx.version !== 1) throw new Error("bad");
-      if (idx.status === "not_built" || !Object.keys(idx.states || {}).length) throw new Error("not built");
+      if (!idx.generated || !idx.total_cases || !Lx.US_STATES.every((st) =>
+        idx.states[st]?.file === st + ".json" && idx.states[st].cases > 0)
+        || Object.values(idx.states).reduce((n, entry) => n + entry.cases, 0) !== idx.total_cases)
+        throw new Error("Incomplete index");
       whdIndex = idx;
     } catch (e) {
       form.querySelectorAll("input, select, button").forEach((n) => { n.disabled = true; });
-      wageStatus("This search isn't available yet. It turns on after the first download of Department of Labor data.");
+      wageStatus("The wage index could not be verified. Check Workers Owed Wages directly.");
       return;
     }
     const sel = $("wageState");
@@ -346,18 +576,28 @@
     wageStatus(`Loading ${st} records (${fmtMB(info.bytes)})…`);
     const res = await fetch("data/whd/" + info.file, { cache: "no-cache" });
     if (!res.ok) throw new Error("HTTP " + res.status);
-    return (shardCache[st] = Lx.parseShard(await res.json()));
+    const bytes = await res.arrayBuffer();
+    if (bytes.byteLength !== info.bytes) throw new Error("incomplete state file");
+    const shard = Lx.parseShard(JSON.parse(new TextDecoder().decode(bytes)));
+    if (shard.state !== st || shard.rows.length !== info.cases || shard.generated !== whdIndex.generated)
+      throw new Error("state index changed, please reload");
+    return (shardCache[st] = shard);
   }
 
-  function saveCaseToNotes(c, st) {
-    const r = rec("dol-wow");
-    const line = `DOL case ${c.case_id}: ${c.trade_name || c.legal_name}, ${c.city} ${st}, ${c.start || "?"} to ${c.end || "?"}`;
-    if (r.notes.includes(`DOL case ${c.case_id}:`)) return false;
-    r.notes = r.notes ? r.notes + " | " + line : line;
-    persist();
-    const notesEl = $("notes-dol-wow");
-    if (notesEl) notesEl.value = r.notes;
-    return true;
+  async function saveLead(button, id, line, ref = "") {
+    button.disabled = true;
+    const existing = keysFor(id).find((k) => records[k]?.notes === line);
+    if (!existing) {
+      const first = records[id];
+      const key = !first || Store.same(first, C.emptyClaim()) ? id : id + ":" + crypto.randomUUID();
+      records[key] = { ...C.emptyClaim(), notes: line, ref, status: "possible" };
+      renderClaims(id);
+      updateTotals();
+    }
+    applyView();
+    const saved = await persist();
+    button.textContent = saved ? (existing ? "Already tracked" : "Saved as a possible match") : "Unsaved · retry";
+    button.disabled = saved;
   }
 
   function renderCase(c, st) {
@@ -366,11 +606,9 @@
     const period = c.start || c.end ? `Findings period ${c.start ? fmtDate(c.start) : "?"} to ${c.end ? fmtDate(c.end) : "?"}` : "Findings period not listed";
     const owed = `DOL found ${C.formatCents(c.back_wages_cents)} in back wages owed` +
       (c.employees ? ` to ${c.employees.toLocaleString("en-US")} worker${c.employees === 1 ? "" : "s"}` : "");
-    const save = el("button", { class: "btn", type: "button", text: "Save to my notes" });
-    save.addEventListener("click", () => {
-      save.textContent = saveCaseToNotes(c, st) ? "Saved to Workers Owed Wages notes" : "Already in your notes";
-      save.disabled = true;
-    });
+    const save = el("button", { class: "btn", type: "button", text: "Save for review" });
+    save.onclick = () => saveLead(save, "dol-wow",
+      `DOL case ${c.case_id}: ${c.trade_name || c.legal_name}, ${c.city} ${st}, ${c.start || "?"} to ${c.end || "?"}`);
     const wow = el("a", { class: "btn", href: WOW_URL, target: "_blank", rel: "noopener noreferrer", text: "Check Workers Owed Wages" });
     return el("li", null,
       el("h3", { text: name }),
@@ -382,22 +620,25 @@
 
   $("wageForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    const request = ++wageRequest;
+    const city = $("wageCity").value;
     const employer = $("wageEmployer").value.trim();
     const st = $("wageState").value;
     const list = $("wageResults");
     list.replaceChildren();
-    if (employer.length < 2) { wageStatus("Enter at least two letters of the employer's name.", true); return; }
+    if (Lx.normalizeEmployer(employer).length < 2 || (city.trim() && !Lx.normalizeEmployer(city))) { wageStatus("Enter at least two letters of the employer's name.", true); return; }
     if (!st) { wageStatus("Choose the state where you worked.", true); return; }
     let shard;
     try { shard = await loadShard(st); }
-    catch (e) { wageStatus(`The search couldn't be completed (${e.message}). This isn't the same as finding nothing; try again later.`, true); return; }
-    const results = Lx.searchEmployer(shard.rows, employer, { city: $("wageCity").value, limit: 50 });
+    catch (e) { if (request !== wageRequest) return; wageStatus(`The search couldn't be completed (${e.message}). This isn't the same as finding nothing; try again later.`, true); return; }
+    if (request !== wageRequest) return;
+    const results = Lx.searchEmployer(shard.rows, employer, { city, limit: Infinity });
     if (!results.length) {
       wageStatus(`No Department of Labor back-wage cases found for "${employer}" in ${st}. Try the company's legal name or a shorter name. This only covers cases DOL investigated, so wages can still be owed without a record here.`);
       return;
     }
-    wageStatus(`${results.length === 50 ? "First 50" : results.length} case${results.length === 1 ? "" : "s"} found. A case shows what an employer owed some workers, not what you are owed. Compare the city and dates with your own job.`);
-    for (const c of results) list.append(renderCase(c, st));
+    wageStatus(`${results.length} case${results.length === 1 ? "" : "s"} found. A case shows what an employer owed some workers, not what you are owed. Compare the city and dates with your own job.`);
+    pageResults(list, results, (c) => renderCase(c, st));
   });
 
   // ---------- failed-bank check ----------
@@ -421,8 +662,8 @@
         .then((res) => { if (!res.ok) throw new Error("HTTP " + res.status); return res.json(); })
         .then((obj) => {
           const f = Lx.parseFdicFile(obj);
-          if (f.status === "not_built" || !f.rows.length) { const e = new Error("not built"); e.notBuilt = true; throw e; }
-          $("bankSource").textContent = `Source: FDIC BankFind failures list, ${f.rows.length.toLocaleString("en-US")} failed or assisted banks since 1934, updated ${fmtDate(f.generated.slice(0, 10))}.`;
+          if (f.status === "not_built" || !f.generated || !f.rows.length || f.rows.length !== f.source?.records_read - f.source?.dropped) { const e = new Error("not built"); e.notBuilt = true; throw e; }
+          $("bankSource").textContent = `Source: FDIC BankFind failures list, ${f.rows.length.toLocaleString("en-US")} bank events since 1934, updated ${fmtDate(f.generated.slice(0, 10))}.`;
           return f;
         })
         .catch((e) => { fdicPromise = null; throw e; });
@@ -430,28 +671,16 @@
     return fdicPromise;
   }
 
-  function saveBankToNotes(c, d) {
-    const r = rec("fdic-unclaimed");
-    const line = `FDIC: ${Lx.titleCase(c.name)} (${Lx.titleCase(c.city)}, ${c.state}), ${c.date ? fmtDate(c.date) : "date not recorded"}: ${d.label}`;
-    if (r.notes.includes(line)) return false;
-    r.notes = r.notes ? r.notes + " | " + line : line;
-    persist();
-    const notesEl = $("notes-fdic-unclaimed");
-    if (notesEl) notesEl.value = r.notes;
-    return true;
-  }
 
   function renderBank(c) {
     const d = Lx.describeBankCase(c);
     const assisted = Lx.FDIC_TYPES[c.type] && Lx.FDIC_TYPES[c.type].group === "assisted";
     const when = c.date ? `${assisted ? "FDIC action" : "Failed"} ${fmtDate(c.date)}` : (assisted ? "FDIC action, date not recorded" : "Failure date not recorded");
-    const save = el("button", { class: "btn", type: "button", text: "Save to my notes" });
-    save.addEventListener("click", () => {
-      save.textContent = saveBankToNotes(c, d) ? "Saved to FDIC unclaimed funds notes" : "Already in your notes";
-      save.disabled = true;
-    });
+    const save = el("button", { class: "btn", type: "button", text: "Save for review" });
+    save.onclick = () => saveLead(save, "fdic-unclaimed",
+      `FDIC: ${c.name} (${c.city}, ${c.state}), ${c.date || "date unknown"} · ${d.label}`);
     const actions = el("div", { class: "actions" });
-    if (d.check) actions.append(el("a", { class: "btn", href: FDIC_FUNDS_URL, target: "_blank", rel: "noopener noreferrer", text: "Search FDIC unclaimed funds" }));
+    actions.append(el("a", { class: "btn", href: FDIC_FUNDS_URL, target: "_blank", rel: "noopener noreferrer", text: "Search FDIC unclaimed funds" }));
     actions.append(save);
     return el("li", { class: d.check ? "lead" : null },
       el("h3", { text: Lx.titleCase(c.name) }),
@@ -463,34 +692,55 @@
 
   $("bankForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    const request = ++bankRequest;
     const name = $("bankName").value.trim();
     const st = $("bankState").value;
     const list = $("bankResults");
     list.replaceChildren();
-    if (name.length < 2) { bankStatus("Enter at least two letters of the bank's name.", true); return; }
+    if (Lx.normalizeEmployer(name).length < 2) { bankStatus("Enter at least two letters of the bank's name.", true); return; }
     bankStatus("Loading the FDIC list…");
     let f;
     try { f = await loadFdic(); }
     catch (e) {
+      if (request !== bankRequest) return;
       if (e.notBuilt) bankStatus("This search isn't available yet. It turns on after the first download of FDIC data.");
       else bankStatus(`The search couldn't be completed (${e.message}). This isn't the same as finding nothing; try again later.`, true);
       return;
     }
-    const results = Lx.searchBanks(f.rows, name, { state: st, limit: 50 });
+    if (request !== bankRequest) return;
+    const results = Lx.searchBanks(f.rows, name, { state: st, limit: Infinity });
     if (!results.length) {
+      if (st) {
+        const retry = el("button", { class: "btn", type: "button", text: "Try all states" });
+        retry.onclick = () => { bankSel.value = ""; $("bankForm").requestSubmit(); };
+        list.append(el("li", null, retry));
+      }
       bankStatus(`No failed or FDIC-assisted bank matches "${name}"${st ? " in " + st : ""}. Banks that never failed aren't on this list. If an account there went unused, check your state's unclaimed property.`);
       return;
     }
     const leads = results.filter((c) => Lx.describeBankCase(c).check).length;
-    bankStatus(`${results.length === 50 ? "First 50" : results.length} matching bank${results.length === 1 ? "" : "s"}. ` +
+    bankStatus(`${results.length} matching bank${results.length === 1 ? "" : "s"}. ` +
       (leads ? `${leads} ${leads === 1 ? "was" : "were"} handled in a way where unclaimed money is possible.`
         : `${results.length === 1 ? "Its" : "Their"} accounts moved to another bank or continued, so unclaimed money is unlikely.`));
-    for (const c of results) list.append(renderBank(c));
+    pageResults(list, results, renderBank);
   });
 
   // ---------- city and county lists (queried live) ----------
   const Fx = window.FYFLocal;
-  $("localPlaces").textContent = [...new Set(Fx.LOCAL_SOURCES.map((s) => `${s.place}, ${s.state}`))].join("; ");
+  const choices = Fx.LOCAL_SOURCES.map((src) => {
+    const check = el("input", { type: "checkbox", checked: true });
+    const label = src.platform === "csv" ? "Local CSV, no name sent" : src.domain || new URL(src.layer).hostname;
+    $("placeChoices").append(el("label", null, check, " " + sourceLabel(src) + " · " + label));
+    return check;
+  });
+  function showSelected() {
+    const n = choices.filter((box) => box.checked).length;
+    $("localPlaces").textContent = n + " selected.";
+  }
+  $("chooseAll").onclick = () => { choices.forEach((c) => c.checked = true); showSelected(); };
+  $("chooseNone").onclick = () => { choices.forEach((c) => c.checked = false); showSelected(); };
+  $("placeChoices").onchange = showSelected;
+  showSelected();
 
   function localStatus(text, isError) {
     const s = $("localStatus");
@@ -498,17 +748,11 @@
     s.classList.toggle("error", !!isError);
   }
 
-  const csvCache = {};
   async function querySource(src, query) {
     const url = Fx.buildLocalUrl(src, query);
-    let body;
-    if (src.platform === "csv" && csvCache[src.id]) body = csvCache[src.id];
-    else {
-      const res = await fetch(url, { headers: { accept: src.platform === "csv" ? "text/csv" : "application/json" }, signal: AbortSignal.timeout(20000) });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      body = src.platform === "csv" ? await res.text() : await res.json();
-      if (src.platform === "csv") csvCache[src.id] = body;
-    }
+    const res = await fetch(url, { cache: "no-store", headers: { accept: src.platform === "csv" ? "text/csv" : "application/json" }, signal: AbortSignal.timeout(20000) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const body = src.platform === "csv" ? await res.text() : await res.json();
     const { rows, truncated } = Fx.parseLocalResponse(src, body);
     const results = Fx.localResults(src, rows, query);
     results.truncated = truncated;
@@ -516,50 +760,41 @@
   }
   function sourceLabel(src) { return `${src.place}, ${src.state}${src.list ? " (" + src.list + ")" : ""}`; }
 
-  function saveLocalToNotes(r) {
-    const rec0 = rec("local-funds");
-    const amt = r.cents !== null ? C.formatCents(r.cents) : "amount not listed";
-    const line = `${r.place}, ${r.state}: ${r.name}, ${amt}${r.date ? ", " + fmtDate(r.date) : ""}${r.ref ? ", ref " + r.ref : ""}`;
-    if (rec0.notes.includes(line)) return false;
-    rec0.notes = rec0.notes ? rec0.notes + " | " + line : line;
-    persist();
-    const notesEl = $("notes-local-funds");
-    if (notesEl) notesEl.value = rec0.notes;
-    return true;
-  }
 
   function renderLocalGroup(src, results) {
     const list = el("ol", { class: "wage-results" });
-    for (const r of results.slice(0, 25)) {
-      const save = el("button", { class: "btn", type: "button", text: "Save to my notes" });
-      save.addEventListener("click", () => { save.textContent = saveLocalToNotes(r) ? "Saved to local funds notes" : "Already in your notes"; save.disabled = true; });
+    pageResults(list, results, (r) => {
+      const save = el("button", { class: "btn", type: "button", text: "Save for review" });
+      save.onclick = () => saveLead(save, "local-funds",
+        [sourceLabel(src), r.name, facts, r.ref ? "Reference " + r.ref : ""].filter(Boolean).join(" · "));
       const facts = [r.cents !== null ? C.formatCents(r.cents) : "Amount not published", r.date ? fmtDate(r.date) : "", r.location].filter(Boolean).join(" · ");
       const extra = r.extras.length ? el("p", { text: r.extras.map((e) => `${e.label}: ${e.value}`).join(" · ") }) : null;
-      list.append(el("li", null, el("h3", { text: r.name }), el("p", { class: "amount", text: facts }), extra,
-        el("div", { class: "actions" }, el("a", { class: "btn", href: src.claimUrl, target: "_blank", rel: "noopener noreferrer", text: "How to claim" }), save)));
-    }
-    const more = results.length > 25 ? el("p", { class: "claim", text: `Showing 25 of ${results.length}. Add a first name to narrow the list.` }) : null;
+      return el("li", null, el("h3", { text: r.name }), el("p", { class: "amount", text: facts }), extra,
+        el("div", { class: "actions" }, el("a", { class: "btn", href: src.claimUrl, target: "_blank", rel: "noopener noreferrer", text: "How to claim" }), save));
+    });
     return el("div", { class: "local-group" },
       el("h3", { text: sourceLabel(src) }),
       el("p", { class: "claim", text: `${src.what}. ${src.claim}` }),
-      list, more);
+      list);
   }
 
   $("localForm").addEventListener("submit", async (ev) => {
     ev.preventDefault();
+    const request = ++localRequest;
+    const selected = Fx.LOCAL_SOURCES.filter((src, i) => choices[i].checked);
     const query = { last: $("localLast").value, first: $("localFirst").value };
     const cov = $("localCoverage");
     const out = $("localResults");
     cov.replaceChildren();
     out.replaceChildren();
+    if (!selected.length) return localStatus("Select at least one list.", true);
     if (!Fx.buildLocalUrl(Fx.LOCAL_SOURCES[0], query)) { localStatus("Enter at least two letters of a last name or business name.", true); return; }
-    localStatus(`Searching ${Fx.LOCAL_SOURCES.length} lists…`);
-    $("localGo").disabled = true;
-    const settled = await Promise.allSettled(Fx.LOCAL_SOURCES.map((s) => querySource(s, query)));
-    $("localGo").disabled = false;
+    localStatus(`Searching ${selected.length} lists…`);
+    const settled = await Promise.allSettled(selected.map((s) => querySource(s, query)));
+    if (request !== localRequest) return;
     let hits = 0, failed = 0, people = 0, truncated = 0;
     settled.forEach((res, i) => {
-      const src = Fx.LOCAL_SOURCES[i];
+      const src = selected[i];
       const label = sourceLabel(src);
       if (res.status === "rejected") {
         failed++;
@@ -568,12 +803,13 @@
       }
       const n = res.value.length;
       if (res.value.truncated) truncated++;
-      const cut = res.value.truncated ? " (list too long to finish; add a first name)" : "";
-      cov.append(el("li", { class: n ? "hit" : (cut ? "fail" : null), text: `${label}: ${n ? n + " possible match" + (n === 1 ? "" : "es") : "no match"}${cut}` }));
+      const cut = res.value.truncated ? " (incomplete response, narrow the name)" : "";
+      cov.append(el("li", { class: n ? "hit" : (cut ? "fail" : null), text: `${label}: ${n ? n + " possible match" + (n === 1 ? "" : "es") : cut ? "no match yet" : "no match"}${cut}` }));
       if (n) { hits++; people += n; out.append(renderLocalGroup(src, res.value)); }
     });
     const searched = settled.length - failed;
-    const cutNote = truncated ? ` ${truncated} list${truncated === 1 ? " had" : "s had"} too many similar names to check fully; add a first name to search ${truncated === 1 ? "it" : "them"} completely.` : "";
+    const cutNote = (truncated ? ` ${truncated} incomplete. Only the first provider page was checked. Narrow the name or check the agency.` : "")
+      + (failed ? ` ${failed} could not be checked.` : "");
     if (people) localStatus(`${people} possible match${people === 1 ? "" : "es"} in ${hits} list${hits === 1 ? "" : "s"}. A matching name isn't proof it's yours; each government verifies identity before paying.${cutNote}`);
     else if (truncated) localStatus(`No match found yet.${cutNote}`, true);
     else if (searched) localStatus(`No match in the ${searched} list${searched === 1 ? "" : "s"} that could be searched.${failed ? " Some couldn't be reached, so try again later." : ""} These lists cover only these places; for anywhere else, use your state's unclaimed property search.`);
@@ -583,4 +819,5 @@
   updateTotals();
   applyView();
   initWages();
+  window.FYFFiles.mount({ el, $, pageResults, saveLead, sources: R.SOURCES });
 })();
