@@ -16,6 +16,10 @@ url = f"http://127.0.0.1:{server.server_port}/"
 key = "fyf-state-v4"
 errors = []
 
+def go(page, view):
+    page.evaluate("view => { location.hash = view }", view)
+    expect(page.locator("body")).to_have_attribute("data-screen", view)
+
 def saved(page):
     expect(page.locator("#saveStatus")).to_have_text("Saved on this device")
 
@@ -35,6 +39,14 @@ with sync_playwright() as pw:
     a.goto(url)
     assert not errors, errors
     assert a.locator("article").count() == 67
+    a.fill("#homeQuery", "Illinois")
+    a.click("#homeSearch button")
+    expect(a.locator("#st-il-icash")).to_be_visible()
+    expect(a.locator("#st-mi-unclaimed")).to_be_hidden()
+    a.click("#resetFilters")
+    expect(a.locator("article:visible")).to_have_count(8)
+    a.click("#loadMore")
+    expect(a.locator("article:visible")).to_have_count(16)
     for source, status in [("missingmoney","possible"), ("il-icash","received")]:
         a.select_option("#st-"+source, status)
         a.fill("#amt-"+source, "100")
@@ -49,7 +61,7 @@ with sync_playwright() as pw:
     assert a.input_value("#notes-il-icash") == "x"*2009
     assert a.input_value("#ref-il-icash") == "X"*81
     b = context.new_page()
-    b.goto(url)
+    b.goto(url+"#directory")
     a.fill("#notes-il-icash","Newer")
     saved(a)
     b.fill("#notes-mi-unclaimed","Michigan")
@@ -66,6 +78,7 @@ with sync_playwright() as pw:
     expect(a.locator("#t-received")).to_have_text("$125.26")
     expect(a.locator("#t-approved")).to_have_text("$64.74")
     before = get(a)
+    go(a,"settings")
     a.click("#openRestore")
     a.fill("#restoreText",json.dumps(dict(format="findyourfunds-backup", version=1, encrypted=False)))
     a.click("#restoreGo")
@@ -90,7 +103,9 @@ with sync_playwright() as pw:
     print("Ledger, payments, storage, two tabs, preview, undo and clearing passed")
     for width in [375, 1280]:
         a.set_viewport_size({"width":width, "height":840})
-        assert a.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for view in ("home","directory","claims","files","settings","wages","banks","local"):
+            go(a, view)
+            assert a.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not errors, errors
     # Delay an old request in the page, while serving the real committed files.
     a.evaluate("""() => {
@@ -101,6 +116,7 @@ with sync_playwright() as pw:
             return response;
         };
     }""")
+    go(a,"wages")
     a.select_option("#wageState","IL")
     a.fill("#wageEmployer","PMD Securities")
     a.click("#wageGo")
@@ -110,6 +126,7 @@ with sync_playwright() as pw:
     expect(a.locator("#wageResults")).to_contain_text("Detroit", ignore_case=True)
     a.wait_for_timeout(600)
     assert "PMD" not in a.inner_text("#wageResults")
+    go(a,"banks")
     a.fill("#bankName","Washington Mutual")
     a.click("#bankGo")
     a.fill("#bankName","Silicon Valley Bank")
@@ -122,6 +139,7 @@ with sync_playwright() as pw:
     a.get_by_text("Try all states").click()
     expect(a.locator("#bankResults")).to_contain_text("Washington Mutual")
     expect(a.locator("#bankResults a").first).to_have_attribute("href","https://closedbanks.fdic.gov/funds/")
+    go(a,"local")
     a.click("#localPanel summary")
     a.click("#chooseNone")
     a.locator("#placeChoices input").last.check()
@@ -141,6 +159,7 @@ with sync_playwright() as pw:
 
     def upload(target, body):
         a.set_input_files(target, {"name":"example.csv","mimeType":"text/csv","buffer":body.encode()})
+    go(a,"files")
     a.select_option("#jurisdiction","il-icash")
     upload("#recordsFile","Owner Name,Property ID\nExample Person,09123")
     a.fill("#fileQuery","Person Example")
@@ -168,7 +187,8 @@ with sync_playwright() as pw:
     a.click("#resetFile")
     assert not a.inner_text("#fileResults")
     print("Worker file scans, saving for review and reset passed")
+    go(a,"home")
     a.click("#showSaved")
-    assert a.locator("article:visible").count() == 1
+    expect(a.locator("article:visible")).to_have_count(1)
     assert not errors, errors
     browser.close()

@@ -58,7 +58,7 @@ window.FYFFiles = {
       const id = { property: select.value, plan: "dol-lost-found", work: "mlc-search", recording: "soundexchange" }[type];
       const source = sources.find((s) => s.id === id);
       try {
-        const task = worker = new Worker("src/scan.js?v=0.8.0");
+        const task = worker = new Worker("src/scan.js?v=0.9.0");
         task.onerror = () => { if (worker === task) error("Could not open the local file reader."); };
         task.onmessage = ({ data }) => {
           if (worker !== task) return;
