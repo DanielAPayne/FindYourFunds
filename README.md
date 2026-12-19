@@ -4,6 +4,12 @@ A free U.S. directory, discovery tool and personal claim tracker. Use the result
 
 [Public site](https://danielapayne.github.io/FindYourFunds/) · [Roadmap](docs/ROADMAP.md) · [Product objectives](docs/SPEC.md) · [File formats and checks](docs/REVIEW.md)
 
+## Using the app
+
+Home lets you search the directory by state, agency or topic and see your payment totals. Choose a category for a focused search. Use **Directory** to browse sources, **My claims** to review tracked items, and **File checks** to compare local CSV files. Search results on Home point to sources. Check the relevant agency for individual records.
+
+To launch from a phone, use **Add to Home Screen** in Safari or your browser’s install option where supported. Internet access is required. Tracking stays with the current browser and site. When moving between sites or devices, use **Back up** on the original site, then **Settings → Restore** on the destination. Review the preview before replacing any existing tracking.
+
 ## Find a lead
 
 - **Back wages** searches Department of Labor enforcement cases on this device. Select a state and enter a former employer. Case totals cover workers collectively. Check [Workers Owed Wages](https://www.dol.gov/agencies/whd/wow) separately.

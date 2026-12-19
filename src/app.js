@@ -338,15 +338,21 @@
       c.may.hidden = !may;
       const tagged = s.rel && s.rel.length > 0;
       const filter = $("claimFilter").value;
-      const matching = !filter || keysFor(id).some((k) => {
+      const matching = (!filter && screen !== "claims") || keysFor(id).some((k) => {
         const r = records[k];
-        return (filter === "saved" ? r && (r.status !== "todo" || r.notes || r.amount || r.ref)
+        const saved = r && (r.status !== "todo" || r.notes || r.amount || r.ref);
+        if (screen === "claims" && !saved) return false;
+        return (!filter || filter === "saved" ? saved
           : filter === "received" && r?.payments?.length ? C.balance(r).paid > 0
           : filter === "approved" && r?.payments?.length ? C.balance(r).paid < C.balance(r).cents
           : (r?.status || "todo") === filter);
       });
-      const show = matching && C.matchesQuery(s, catById[s.cat].title, q.value) && !(only.checked && tagged && !may);
-      c.card.hidden = !show;
+      const words = q.value.trim().toLowerCase().split(/\s+/);
+      const matches = words.every((word) => C.matchesQuery(s, catById[s.cat].title, word)
+        || (screen === "claims" && keysFor(id).some((k) =>
+          [records[k]?.ref, records[k]?.notes].some((field) => field?.toLowerCase().includes(word)))));
+      const show = matching && (!catFilter.value || s.cat === catFilter.value) && matches && !(only.checked && tagged && !may);
+      c.card.hidden = !show || visible >= pageSize;
       if (show) visible++;
     }
     for (const sec of sectionEls) {
@@ -359,20 +365,110 @@
       sec.el.hidden = !any;
     }
     $("empty").hidden = visible > 0;
+    $("emptyTitle").textContent = screen === "claims" && !q.value && !$("claimFilter").value && !catFilter.value
+      ? "You have no saved claims yet" : "No sources match these filters";
+    $("emptyHelp").textContent = screen === "claims" ? "Save a search result or update a source in the directory." : "Try a different topic or reset your filters.";
+    $("loadMore").hidden = visible <= pageSize;
+    $("loadMore").textContent = "Show more sources (" + Math.min(pageSize, visible) + " of " + visible + ")";
+    $("resultCount").textContent = visible + (visible === 1 ? " source" : " sources");
+    q.placeholder = screen === "claims" ? "Search claims, notes or references" : "Search sources by state, agency or topic";
     $("mayInfo").textContent = active ? `${mayCount} source${mayCount === 1 ? "" : "s"} tagged for your situation` : "";
   }
-  for (const st of C.STATUSES) $("claimFilter").append(el("option", { value: st.v, text: st.label }));
-  $("claimFilter").onchange = applyView;
-  $("showSaved").onclick = () => {
-    only.checked = false;
-    q.value = "";
-    $("claimFilter").value = "saved";
-    applyView();
-    $("tracking").scrollIntoView();
-    $("claimFilter").focus({ preventScroll: true });
+  // Keep search terms and file names out of URLs. Hash routes allow direct
+  // links and Back navigation on static hosts, including repository subpaths.
+  const routes = {
+    home: ["Home", ""],
+    directory: ["Source directory", "Search by topic or browse all sources. Each link opens a separate site."],
+    claims: ["My claims", "Your saved leads, claim amounts and payment history on this device."],
+    property: ["Unclaimed property", "Check every state where you have lived or worked."],
+    royalties: ["Music royalties", "Review your works, recordings and registrations."],
+    retirement: ["Retirement plans", "Check plan records from former employers."],
+    wages: ["Unpaid wages", "Look up a past employer in federal enforcement records."],
+    banks: ["Failed banks", "Find out what happened to a bank or savings institution."],
+    local: ["City & county funds", "Look for uncashed checks and local refunds."],
+    files: ["File checks", "Compare your own records privately in this browser."],
+    help: ["Help", "Get started with searches, tracking and verification."],
+    settings: ["Settings", "Transfer your tracking or add the app to your device."]
   };
-  q.addEventListener("input", applyView);
-  only.addEventListener("change", applyView);
+  const fixed = { property: "state", royalties: "royalties", retirement: "retirement" };
+  const modes = { property: "property", royalties: "work", retirement: "plan" };
+  let screen = "home", pageSize = 8, submitted = null;
+  const catFilter = $("categoryFilter");
+  for (const cat of R.CATEGORIES) catFilter.append(el("option", { value: cat.id, text: cat.title }));
+  for (const st of C.STATUSES) $("claimFilter").append(el("option", { value: st.v, text: st.label }));
+  function filterChanged() { pageSize = 8; applyView(); }
+  function resetFilters() {
+    q.value = "";
+    only.checked = false;
+    catFilter.value = fixed[screen] || "";
+    $("claimFilter").value = "";
+    filterChanged();
+  }
+  function route() {
+    const [target, detail] = location.hash.slice(1).split("/");
+    screen = Object.hasOwn(routes, target) ? target : "home";
+    const [name, hint] = routes[screen];
+    updateTotals();
+    document.body.dataset.screen = screen;
+    document.title = screen === "home" ? "Find Your Funds" : name + " · Find Your Funds";
+    for (const node of document.querySelectorAll("[data-view]"))
+      node.hidden = !node.dataset.view.split(" ").includes(screen);
+    const nav = fixed[screen] ? "directory" : screen;
+    for (const a of document.querySelectorAll(".topbar a:not(.brand)")) {
+      if (a.hash === "#" + nav) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    }
+    $("pageName").textContent = name;
+    $("pageHint").textContent = hint;
+    $("screenHead").hidden = screen === "home";
+    $("startClaim").hidden = screen !== "claims";
+    $("relatedTools").hidden = !fixed[screen];
+    $("compare").href = "#files/" + (modes[screen] || "property");
+    $("customize").hidden = screen !== "directory";
+    catFilter.hidden = !!fixed[screen];
+    document.querySelector(".rail").hidden = screen !== "claims";
+    $("claimFilter").querySelector('[value="saved"]').hidden = screen === "claims";
+    if (screen === "files" && ["property", "work", "recording", "plan"].includes(detail)
+        && $("fileMode").value !== detail) {
+      $("fileMode").value = detail;
+      $("fileMode").dispatchEvent(new Event("change"));
+    }
+    if (screen === "settings" && detail === "restore" && $("restorePanel").hidden) openPanel("restorePanel");
+    if (screen !== "settings") {
+      for (const id of panels) $(id).hidden = true;
+      for (const id of ["backupPass", "backupText", "clearPass", "restorePass", "restoreText", "restoreFile"]) $(id).value = "";
+      $("backupText").hidden = true;
+      invalidatePreview();
+    }
+    resetFilters();
+    if (screen === "directory") {
+      if (detail && Object.hasOwn(catById, detail)) catFilter.value = detail;
+      if (submitted !== null) q.value = submitted;
+      filterChanged();
+    }
+    submitted = null;
+    window.scrollTo(0, 0);
+    $("content").focus({ preventScroll: true });
+  }
+  $("homeSearch").onsubmit = (event) => {
+    event.preventDefault();
+    submitted = $("homeQuery").value.trim();
+    location.hash = "directory";
+  };
+  $("resetFilters").onclick = resetFilters;
+  $("claimFilter").onchange = catFilter.onchange = filterChanged;
+  $("loadMore").onclick = () => { pageSize += 8; applyView(); };
+  q.addEventListener("input", filterChanged);
+  only.addEventListener("change", filterChanged);
+  window.addEventListener("hashchange", route);
+  window.addEventListener("beforeinstallprompt", (event) => {
+    event.preventDefault();
+    $("install").hidden = false;
+    $("install").onclick = async () => {
+      $("install").hidden = true;
+      await event.prompt();
+    };
+  });
   $("clearProfile").addEventListener("click", () => {
     profile = {};
     persist();
@@ -384,6 +480,10 @@
   function updateTotals() {
     const t = C.computeTotals(records, sourceIds);
     for (const b of C.BUCKETS) $("t-" + b).textContent = C.formatCents(t.buckets[b]);
+    $("summaryReceived").textContent = C.formatCents(t.buckets.received);
+    $("summaryPossible").textContent = C.formatCents(t.buckets.potential);
+    $("summaryFiled").textContent = C.formatCents(t.buckets.filed);
+    $("summaryApproved").textContent = C.formatCents(t.buckets.approved);
     const c = t.counts;
     $("coverage").textContent = `${c.searched} of ${c.total} sources marked searched` +
       (c.noMatch ? ` · ${c.noMatch} no match` : "") +
@@ -403,6 +503,8 @@
     if (Object.values(t.buckets).includes(null)) warn.push("Total exceeds exact currency limits.");
     $("ledgerWarn").textContent = warn.join(" ");
     $("ledgerWarn").hidden = warn.length === 0;
+    $("summaryWarning").hidden = warn.length === 0;
+    $("reviewLedger").hidden = warn.length === 0 || screen === "claims";
   }
 
   // ---------- backup / restore / clear ----------
@@ -816,8 +918,8 @@
     else localStatus("None of the lists could be reached right now. That isn't the same as finding nothing; try again later.", true);
   });
 
-  updateTotals();
-  applyView();
   initWages();
   window.FYFFiles.mount({ el, $, pageResults, saveLead, sources: R.SOURCES });
+  route();
+  updateTotals();
 })();

@@ -5,358 +5,137 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Find Your Funds</title>
   <meta name="description" content="A free worklist for finding money that may be owed to you: unclaimed property, refunds, retirement accounts, unpaid wages, royalties, and programs you may qualify for.">
-  <style>
-    /* Layout: one readable column; a sticky ledger rail above source cards grouped by kind, then category. */
-    :root {
-      --bg: #f4f6f5; --surface: #ffffff; --ink: #10231c; --ink-soft: #46574f; --line: #d9e1dd;
-      --accent: #0f7a5a; --accent-soft: #e4f2ec; --gold: #8a6214; --gold-soft: #f6ecd4;
-      --warn: #9a3b2f; --warn-soft: #f8e7e3;
-      --shadow: 0 1px 2px rgba(16,35,28,.06), 0 8px 24px rgba(16,35,28,.05);
-      --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-      --font-display: ui-rounded, "SF Pro Rounded", -apple-system, "Segoe UI", Roboto, sans-serif;
-      color-scheme: light;
-      padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px);
-    }
-    @media (prefers-color-scheme: dark) {
-      :root:not([data-theme="light"]) {
-        --bg: #0c1511; --surface: #121e18; --ink: #e8f0ec; --ink-soft: #a3b6ad; --line: #26372f;
-        --accent: #3fc493; --accent-soft: #15271f; --gold: #dcb05a; --gold-soft: #2a2213;
-        --warn: #ec8d7f; --warn-soft: #2c1a16;
-        --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
-      }
-    }
-    :root[data-theme="dark"] {
-      --bg: #0c1511; --surface: #121e18; --ink: #e8f0ec; --ink-soft: #a3b6ad; --line: #26372f;
-      --accent: #3fc493; --accent-soft: #15271f; --gold: #dcb05a; --gold-soft: #2a2213;
-      --warn: #ec8d7f; --warn-soft: #2c1a16;
-      --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35); color-scheme: dark;
-    }
-    * { box-sizing: border-box; }
-    html, body { margin: 0; }
-    [hidden] { display: none !important; }
-    body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font); }
-    .wrap { max-width: 860px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 64px; }
-    a { color: var(--accent); }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-    header.hero { padding-block: 36px 8px; }
-    .eyebrow { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: var(--accent); font-weight: 700; margin: 0 0 10px; }
-    h1 { font-family: var(--font-display); font-size: clamp(30px, 6vw, 44px); line-height: 1.05; margin: 0 0 14px; letter-spacing: -.02em; text-wrap: balance; }
-    .lede { font-size: 17px; color: var(--ink-soft); margin: 0; max-width: 62ch; }
-    .trust { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding: 0; list-style: none; }
-    .trust li { font-size: 13px; font-weight: 600; color: var(--ink-soft); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
-
-    .notice { border-radius: 12px; padding: 12px 14px; margin-block: 14px; font-size: 14px; border: 1px solid var(--line); background: var(--surface); }
-    .notice.gold { background: var(--gold-soft); border-color: color-mix(in srgb, var(--gold) 35%, transparent); }
-    .notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
-    .notice p { margin: 0; }
-    .notice strong { color: var(--gold); }
-
-    .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-block: 22px 0; padding: 0; list-style: none; counter-reset: step; }
-    .steps li { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
-    .steps b { display: block; font-family: var(--font-display); font-size: 15px; margin-bottom: 4px; }
-    .steps b::before { counter-increment: step; content: counter(step) ". "; color: var(--accent); }
-    .steps span { font-size: 13.5px; color: var(--ink-soft); }
-    @media (max-width: 620px) { .steps { grid-template-columns: 1fr; } }
-
-    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-block: 20px; box-shadow: var(--shadow); }
-    .panel h2 { font-family: var(--font-display); font-size: 17px; margin: 0 0 4px; }
-    .hint { margin: 0 0 12px; font-size: 13.5px; color: var(--ink-soft); }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-    .chip { font: inherit; font-size: 13.5px; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; }
-    .chip:hover { border-color: var(--accent); }
-    .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 12px; font-size: 13.5px; color: var(--ink-soft); }
-    .toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
-    .toggle input { width: 16px; height: 16px; accent-color: var(--accent); }
-    .toggle.disabled { opacity: .5; cursor: not-allowed; }
-    #mayInfo { font-weight: 600; color: var(--gold); }
-    .linkbtn { font: inherit; font-size: 13.5px; color: var(--ink-soft); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
-
-    .rail { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg); padding-block: 12px; border-bottom: 1px solid var(--line); }
-    body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 11; background: var(--bg); }
-    .ledger { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
-    .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; min-width: 0; }
-    .tile .k { font-size: 11.5px; color: var(--ink-soft); font-weight: 600; letter-spacing: .02em; }
-    .tile .v { font-family: var(--font-display); font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .tile.received .v { color: var(--accent); }
-    .tile.potential .v { color: var(--ink-soft); }
-    @media (max-width: 560px) {
-      .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .rail { position: static; }
-    }
-    .progress { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 13px; color: var(--ink-soft); flex-wrap: wrap; }
-    .bar { flex: 1; min-width: 120px; height: 8px; background: var(--line); border-radius: 999px; overflow: hidden; }
-    .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
-    @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
-    #ledgerWarn { margin: 8px 0 0; font-size: 13px; color: var(--warn); }
-
-    .tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-block: 18px 6px; }
-    .search { flex: 1; min-width: 200px; font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); }
-    .btn { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-    .btn:hover { border-color: var(--accent); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.danger { background: var(--warn); border-color: var(--warn); color: #fff; }
-    .tool-panel { margin-block: 10px; }
-    .tool-panel label { display: block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
-    .tool-panel input[type=password], .tool-panel textarea { width: 100%; font: inherit; font-size: 14px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
-    .tool-panel textarea { min-height: 120px; font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
-    .tool-panel .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-    #toolMsg { min-height: 1.2em; margin: 6px 0 0; font-size: 13.5px; color: var(--accent); }
-    #toolMsg.error { color: var(--warn); }
-
-    .kind { margin-top: 34px; }
-    .kind-title { font-family: var(--font-display); font-size: 24px; margin: 0 0 4px; letter-spacing: -.01em; }
-    .kind-sub { margin: 0 0 6px; color: var(--ink-soft); font-size: 14px; max-width: 64ch; }
-    .cat { margin-top: 22px; }
-    .cat-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
-    .cat-head h3 { font-family: var(--font-display); font-size: 18px; margin: 0; }
-    .cat-head .tag { font-size: 12px; color: var(--ink-soft); }
-    .cat-desc { margin: 4px 0 12px; font-size: 14px; color: var(--ink-soft); max-width: 64ch; }
-    .cards { display: grid; gap: 12px; }
-    .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; box-shadow: var(--shadow); min-width: 0; }
-    .card[data-status="searched_none"], .card[data-status="rejected"] { opacity: .75; }
-    .card[data-status="possible"] { border-left: 4px solid var(--gold); }
-    .card[data-status="claim_filed"], .card[data-status="approved"] { border-left: 4px solid var(--accent); }
-    .card[data-status="received"] { border-left: 4px solid var(--accent); background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); }
-    .card[data-status="unavailable"] { border-left: 4px solid var(--warn); }
-    .card-top { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; justify-content: space-between; }
-    .card h4 { font-family: var(--font-display); font-size: 16px; margin: 0; }
-    .badges { display: flex; flex-wrap: wrap; gap: 6px; }
-    .badge { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; padding: 2px 7px; border-radius: 6px; background: var(--bg); color: var(--ink-soft); border: 1px solid var(--line); }
-    .badge.type-gov { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
-    .badge.type-commercial { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
-    .badge.free { color: var(--accent); }
-    .badge.may { color: var(--gold); background: var(--gold-soft); border-color: transparent; }
-    .what { margin: 6px 0 10px; font-size: 14px; color: var(--ink-soft); }
-    .card-links { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
-    .src-link { display: inline-flex; align-items: center; gap: 5px; font-size: 13.5px; font-weight: 600; text-decoration: none; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: var(--accent-soft); padding: 6px 11px; border-radius: 9px; overflow-wrap: anywhere; }
-    .meta { margin: 0; font-size: 12px; color: var(--ink-soft); }
-    .track { display: flex; flex-wrap: wrap; gap: 10px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); align-items: flex-start; }
-    .money { display: flex; flex-wrap: wrap; gap: 10px 14px; }
-    .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-    .field.grow { flex: 1; min-width: 160px; }
-    .field label { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-soft); font-weight: 700; }
-    .track select, .track input { font: inherit; font-size: 14px; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 100%; }
-    .track input.amt { width: 120px; font-variant-numeric: tabular-nums; }
-    .track input[aria-invalid="true"] { border-color: var(--warn); }
-    .field-err { font-size: 12px; color: var(--warn); max-width: 220px; }
-    #empty { margin-top: 30px; color: var(--ink-soft); }
-
-    .wage-form { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
-    .wage-form input, .wage-form select { font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); max-width: 100%; }
-    .wage-form .field.grow { min-width: 200px; }
-    .wage-form .field:not(.grow) input { width: 150px; }
-    #wageStatus { margin: 12px 0 0; font-size: 14px; }
-    #wageStatus.error { color: var(--warn); }
-    .wage-results { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 10px; }
-    .wage-results li { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--bg); min-width: 0; }
-    .wage-results li.lead { border-left: 4px solid var(--gold); }
-    .coverage { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
-    .coverage li { font-size: 12.5px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg); color: var(--ink-soft); }
-    .coverage li.hit { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 50%, var(--line)); font-weight: 600; }
-    .coverage li.fail { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); }
-    .local-group { margin-top: 14px; }
-    .local-group h3 { font-family: var(--font-display); font-size: 15px; margin: 0 0 4px; }
-    .local-group .claim { margin: 0 0 8px; font-size: 13.5px; color: var(--ink-soft); }
-    .wage-results h3 { font-family: var(--font-display); font-size: 15px; margin: 0 0 2px; overflow-wrap: anywhere; }
-    .wage-results p { margin: 2px 0; font-size: 13.5px; color: var(--ink-soft); }
-    .wage-results .amount { color: var(--ink); font-weight: 600; }
-    .wage-results .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-    .wage-results .btn { font-size: 13px; padding: 6px 10px; text-decoration: none; }
-    .faq { margin-top: 40px; display: grid; gap: 10px; }
-    .faq h2 { font-family: var(--font-display); font-size: 22px; margin: 0 0 4px; }
-    .faq details { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 0 16px; }
-    .faq summary { cursor: pointer; font-weight: 600; padding: 14px 0; }
-    .faq details p { margin: 0 0 14px; font-size: 14.5px; color: var(--ink-soft); }
-    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-soft); }
-    footer p { margin: 0 0 8px; }
-    :root { --on-fill: #fff; scroll-padding-top: 215px; }
-    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-fill: #0c1511; } }
-    :root[data-theme="dark"] { --on-fill: #0c1511; }
-    .btn.primary, .btn.danger, .chip[aria-pressed="true"] { color: var(--on-fill); }
-    .btn, input, textarea, select, .row, .money, .field, .track, summary { max-width: 100%; min-width: 0; }
-    .track textarea, .tools select, .tool-panel input[type=file] { background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
-    .track textarea { resize: vertical; }
-    .payment, .track .money, .track .field-err { flex-basis: 100%; }
-    .payment, .resolution, #restoreSummary, #saveStatus { font-size: 13px; overflow-wrap: anywhere; }
-    .payment .row { align-items: end; }
-    .resolution summary, .panel summary { cursor: pointer; color: var(--accent); font-weight: 600; }
-    .resolution { align-self: center; }
-    .add-claim { margin-top: 10px; }
-    .error, #bankStatus.error, #localStatus.error { color: var(--warn); }
-    .rail { max-height: 40vh; overflow: auto; }
-    .rail:has(.error), #ledgerWarn:not([hidden]) { overflow-wrap: anywhere; }
-    .shortcut { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; font-weight: 600; }
-    .shortcut a, .btn { text-underline-offset: 3px; }
-    .coverage-options { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
-    .coverage-options label { cursor: pointer; }
-    .wage-results li, .payment, .hint, .meta, #toolMsg, #localStatus, #fileStatus { overflow-wrap: anywhere; }
-    .wage-results > .btn { justify-self: start; }
-    .file-options { display: grid; gap: 12px; margin: 12px 0; }
-    .file-options label { font-weight: 600; }
-    .file-options input, .file-options select, .file-options textarea { display: block; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 100%; }
-    .file-options textarea { resize: vertical; }
-    .card[data-status="searched_none"], .card[data-status="rejected"] { opacity: 1; }
-    .card { overflow-wrap: anywhere; }
-    @media (max-width: 560px) {
-      :root { scroll-padding-top: 12px; }
-      .rail { max-height: none; }
-      .card, .panel { padding: 14px; }
-      .track .field, .track .money, .resolution, .payment .row .field { width: 100%; flex: 1 1 100%; min-width: 0; }
-      .wage-form .field.grow, .search, .track .field.grow { min-width: 0; flex-basis: 100%; }
-    }
-  </style>
+  <meta name="theme-color" content="#076853">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Find Your Funds">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/icon-180.png">
+  <link rel="icon" href="assets/mark.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="base.css?v=0.9.0">
+  <link rel="stylesheet" href="app.css?v=0.9.0">
 </head>
-<body>
+<body data-screen="home">
 <div class="wrap">
-  <header class="hero">
-    <p class="eyebrow">Money that may already be yours</p>
-    <h1>Find Your Funds</h1>
-    <p class="lede">A free worklist for finding money that may be owed to you: unclaimed property, uncashed refunds, lost retirement accounts, unpaid wages, music royalties, and programs you may qualify for. Most links go to official government sites, and every link is labeled by who runs it.</p>
-    <ul class="trust">
-      <li>Free to use, no ads</li>
-      <li>Every link labeled: government, partner, nonprofit, or commercial</li>
-      <li>No account; tracking stays in this browser</li>
-    </ul>
+  <header class="topbar">
+    <div class="bar-inner">
+      <a href="#home" class="brand"><img alt="" width="38" height="38" src="assets/mark.svg">Find<span>Your</span>Funds</a>
+      <nav aria-label="Main navigation" class="appnav">
+        <a href="#home" aria-current="page"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" />
+  <path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+</svg>Home</a>
+        <a href="#directory"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="1" />
+  <path d="M7 3v18" />
+  <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />
+</svg>Directory</a>
+        <a href="#claims"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" />
+  <path d="m9 13 2 2 4-4" />
+</svg>My claims</a>
+        <a href="#files"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg>File checks</a>
+      </nav>
+      <div class="actions">
+        <a href="#help" title="Help" aria-label="Help"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" />
+  <path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" />
+  <path d="M12 17h.01" />
+</svg></a>
+        <a href="#settings" title="Settings and backups" aria-label="Settings and backups"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
+  <circle cx="12" cy="12" r="3" />
+</svg></a>
+      </div>
+    </div>
   </header>
-
-  <nav class="shortcut" aria-label="Jump to">
-    <a href="#wagePanel">Wages</a><a href="#bankPanel">Banks</a><a href="#localPanel">Local funds</a>
-    <a href="#filePanel">Property, royalties &amp; plans</a><a href="#tracking">Directory</a>
-    <button type="button" id="showSaved" class="btn primary">My saved claims</button>
-  </nav>
+  <main class="workspace" id="content" tabindex="-1">
+    <noscript>This app needs JavaScript to search records and save your tracking.</noscript>
   <div class="notice warn" id="storageWarn" hidden><p id="storageProblem" role="alert"></p>
     <button type="button" id="reloadTracking" class="linkbtn">Reload saved version</button></div>
   <div class="notice" id="migrateNote" hidden></div>
 
-  <ol class="steps">
-    <li><b>Say what applies</b><span>Tap the tags that fit you. They point to sources worth a look; they don't decide eligibility.</span></li>
-    <li><b>Search the sources</b><span>Open each site and search your name, former names, and relatives whose heir you are.</span></li>
-    <li><b>Track every result</b><span>Record what you found and where each claim stands. Back up your list so it isn't lost.</span></li>
-  </ol>
 
-  <div class="notice gold">
-    <p><strong>Know what's free.</strong> Official state unclaimed-property searches and claims are free, so be wary of anyone asking for a percentage to claim property you can claim yourself. Some other processes, such as court filings, estates, or tax matters, can involve real fees or need professional help.</p>
-  </div>
-
-  <section class="panel" aria-labelledby="profileTitle">
-    <h2 id="profileTitle">What applies to you?</h2>
-    <p class="hint">Optional, and saved only in this browser. Tags suggest where to look. They don't establish that you're eligible or that money exists.</p>
-    <div class="chips" id="chips"></div>
-    <div class="row">
-      <label class="toggle disabled" id="onlyLbl"><input type="checkbox" id="only" disabled> Hide sources tagged for other situations</label>
-      <span id="mayInfo"></span>
-      <button class="linkbtn" id="clearProfile" type="button" hidden>Clear tags</button>
-    </div>
-  </section>
-
-  <section class="panel" id="wagePanel" aria-labelledby="wageTitle">
-    <h2 id="wageTitle">Check past employers for back wages</h2>
-    <p class="hint">Searches U.S. Department of Labor records of back wages that employers were found to owe since 2005. Your browser downloads one state's list and searches it on this device, so the employer you type isn't sent anywhere.</p>
-    <form id="wageForm" class="wage-form">
-      <div class="field grow"><label for="wageEmployer">Employer name</label><input id="wageEmployer" autocomplete="off" minlength="2" required placeholder="e.g. Acme Foods"></div>
-      <div class="field"><label for="wageState">State</label><select id="wageState" required></select></div>
-      <div class="field"><label for="wageCity">City (optional)</label><input id="wageCity" autocomplete="off"></div>
-      <button class="btn primary" type="submit" id="wageGo">Search</button>
-    </form>
-    <p id="wageStatus" role="status"></p>
-    <ol id="wageResults" class="wage-results"></ol>
-    <p class="meta" id="wageSource"></p>
-    <p class="meta">The findings period is not a claim deadline. <a href="https://www.dol.gov/agencies/whd/wow" target="_blank" rel="noopener noreferrer">Check Workers Owed Wages directly</a> even if this search has no match. <a href="https://github.com/DanielAPayne/FindYourFunds/actions/workflows/refresh-whd.yml">Refresh history</a></p>
-  </section>
-
-  <section class="panel" id="bankPanel" aria-labelledby="bankTitle">
-    <h2 id="bankTitle">Check banks you've used for failures</h2>
-    <p class="hint">Searches the FDIC's list of every bank that failed or needed FDIC help since 1934, and explains what happened to depositors' money. The recorded state may differ from your branch. The list is searched on this device and the bank name you type isn't sent anywhere.</p>
-    <form id="bankForm" class="wage-form">
-      <div class="field grow"><label for="bankName">Bank name</label><input id="bankName" autocomplete="off" minlength="2" required placeholder="e.g. Washington Mutual"></div>
-      <div class="field"><label for="bankState">State in FDIC record (optional)</label><select id="bankState"></select></div>
-      <button class="btn primary" type="submit" id="bankGo">Search</button>
-    </form>
-    <p id="bankStatus" role="status"></p>
-    <ol id="bankResults" class="wage-results"></ol>
-    <p class="meta" id="bankSource"></p>
-  </section>
-
-  <section class="panel" id="localPanel" aria-labelledby="localTitle">
-    <h2 id="localTitle">Check city and county lists</h2>
-    <p class="hint">Choose from ten lists in nine places. <span id="localPlaces"></span> Searches send part of the last or business name and, if supplied, a first initial to the selected public data services. Madison downloads its list without your search terms. Results may miss spelling variants or recent changes.</p>
-    <details><summary>Choose lists and see who receives your search</summary>
-      <div class="row"><button type="button" id="chooseAll" class="linkbtn">Select all</button>
-      <button type="button" id="chooseNone" class="linkbtn">Clear selection</button></div>
-      <div id="placeChoices" class="coverage-options"></div>
-    </details>
-    <form id="localForm" class="wage-form">
-      <div class="field grow"><label for="localLast">Last name or business name</label><input id="localLast" autocomplete="off" minlength="2" required placeholder="e.g. Rivera, or Acme Plumbing"></div>
-      <div class="field"><label for="localFirst">First name (optional)</label><input id="localFirst" autocomplete="off"></div>
-      <button class="btn primary" type="submit" id="localGo">Search</button>
-    </form>
-    <p id="localStatus" role="status"></p>
-    <ul id="localCoverage" class="coverage"></ul>
-    <div id="localResults"></div>
-  </section>
-
-  <section class="panel" id="filePanel" aria-labelledby="fileTitle">
-    <h2 id="fileTitle">Check property, music and retirement records</h2>
-    <p class="hint">Search a CSV or compare catalog identifiers against a statement on this device. Files and searches stay in memory. Save only leads you want to track. Exclude sensitive IDs and account numbers.</p>
-    <form id="fileForm">
-      <div class="file-options">
-        <label for="fileMode">What do you want to check?
-          <select id="fileMode">
-            <option value="property">Unclaimed property by owner</option>
-            <option value="plan">Retirement plans by employer</option>
-            <option value="work">Compositions by ISWC or MLC work ID</option>
-            <option value="recording">Sound recordings by ISRC</option>
-          </select>
-        </label>
-        <label id="jurisdictionLabel" for="jurisdiction">Property source
-          <select id="jurisdiction">
-            <option value="ca-claimit">California</option><option value="il-icash">Illinois</option>
-            <option value="mi-unclaimed">Michigan</option><option value="naupa-directory">Other state</option>
-          </select>
-        </label>
-        <div id="fileHelp" class="hint"></div>
-        <label for="recordsFile"><span id="recordsLabel">Records CSV</span>
-          <input type="file" id="recordsFile" accept=".csv,text/csv" required>
-        </label>
-        <label for="catalogFile" id="catalogLabel" hidden>Catalog CSV
-          <input type="file" id="catalogFile" accept=".csv,text/csv">
-        </label>
-        <label for="fileQuery" id="fileQueryLabel"><span id="queryTitle">Owner names, one per line</span>
-          <textarea id="fileQuery" rows="2" autocomplete="off" required></textarea>
-        </label>
-      </div>
-      <button class="btn primary" type="submit" id="scanFile">Check records</button>
-      <button class="btn" type="button" id="resetFile">Clear files and results</button>
-    </form>
-    <p id="fileStatus" role="status"></p>
-    <ol class="wage-results" id="fileResults"></ol>
-  </section>
-
-  <div id="tracking"></div>
-  <div class="rail" aria-label="Your ledger">
-    <div class="ledger" aria-live="polite">
-      <div class="tile potential"><div class="k">Possible matches (unverified)</div><div class="v" id="t-potential">$0.00</div></div>
-      <div class="tile"><div class="k">Claims filed</div><div class="v" id="t-filed">$0.00</div></div>
-      <div class="tile"><div class="k">Approved, not yet paid</div><div class="v" id="t-approved">$0.00</div></div>
-      <div class="tile received"><div class="k">Payments received</div><div class="v" id="t-received">$0.00</div></div>
-    </div>
-    <div class="progress"><span id="coverage" aria-live="polite"></span><div class="bar" aria-hidden="true"><span id="fill"></span></div></div>
     <div id="saveStatus" role="status"></div>
-    <p id="ledgerWarn" hidden></p>
-  </div>
-
-  <div class="tools">
-    <label class="sr-only" for="q">Search sources</label>
-    <input class="search" id="q" type="search" placeholder="Search sources, e.g. pension, Illinois, royalties">
-    <select id="claimFilter" aria-label="Filter by tracking status"><option value="">All sources</option><option value="saved">Saved claims and notes</option></select>
+    <section data-view="home" id="homeView">
+      <div class="hero">
+        <div class="hero-copy">
+          <h1>Find money you’re owed</h1>
+          <p>Explore unclaimed funds, unpaid wages and more. <br>Keep track of every claim in one place.</p>
+          <form id="homeSearch" role="search">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" />
+  <circle cx="11" cy="11" r="8" />
+</svg><input id="homeQuery" autocomplete="off" type="search" aria-label="Search the directory" placeholder="Search by state, agency or topic">
+            <button type="submit">Search</button>
+          </form>
+        </div>
+      </div>
+      <div class="home-grid">
+        <section class="categories">
+          <div class="section-heading"><h2>Explore by category</h2><a href="#directory">View all sources</a></div>
+          <div class="topic-grid">
+            <a class="topic" href="#property"><span class="tile-icon mint"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+  <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+</svg></span><strong>Unclaimed property</strong><span>State-held money and lost assets</span></a>
+            <a class="topic" href="#wages"><span class="tile-icon gold"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12h.01" />
+  <path d="M16 6V4a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
+  <path d="M22 13a18.15 18.15 0 0 1-20 0" />
+  <rect width="20" height="14" x="2" y="6" rx="2" />
+</svg></span><strong>Unpaid wages</strong><span>Back pay from past employers</span></a>
+            <a class="topic" href="#banks"><span class="tile-icon blue"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M10 18v-7" />
+  <path d="M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z" />
+  <path d="M14 18v-7" />
+  <path d="M18 18v-7" />
+  <path d="M3 22h18" />
+  <path d="M6 18v-7" />
+</svg></span><strong>Failed banks</strong><span>Deposits from closed banks</span></a>
+            <a class="topic" href="#local"><span class="tile-icon coral"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12h4" />
+  <path d="M10 8h4" />
+  <path d="M14 21v-3a2 2 0 0 0-4 0v3" />
+  <path d="M6 10H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-2" />
+  <path d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16" />
+</svg></span><strong>City & county funds</strong><span>Local refunds and uncashed checks</span></a>
+            <a class="topic" href="#royalties"><span class="tile-icon lavender"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m19 6-5.2-3.9a.5.5 0 0 0-.8.4V18" />
+  <circle cx="9" cy="18" r="4" />
+</svg></span><strong>Music royalties</strong><span>Songwriting and recording rights</span></a>
+            <a class="topic" href="#retirement"><span class="tile-icon sky"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17h3v2a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-3a3.16 3.16 0 0 0 2-2h1a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1h-1a5 5 0 0 0-2-4V3a4 4 0 0 0-3.2 1.6l-.3.4H11a6 6 0 0 0-6 6v1a5 5 0 0 0 2 4v3a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1z" />
+  <path d="M16 10h.01" />
+  <path d="M2 8v1a2 2 0 0 0 2 2h1" />
+</svg></span><strong>Retirement plans</strong><span>Old pensions and 401(k) accounts</span></a>
+          </div>
+        </section>
+        <aside class="overview">
+          <h2>My claims</h2>
+          <div class="paid"><span>Payments received</span><strong id="summaryReceived">$0.00</strong><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="12" x="2" y="6" rx="2" />
+  <circle cx="12" cy="12" r="2" />
+  <path d="M6 12h.01M18 12h.01" />
+</svg></div>
+          <dl>
+            <div><dt><i></i>Possible matches</dt><dd id="summaryPossible">$0.00</dd></div>
+            <div><dt><i></i>Filed</dt><dd id="summaryFiled">$0.00</dd></div>
+            <div><dt><i></i>Approved, unpaid</dt><dd id="summaryApproved">$0.00</dd></div>
+          </dl>
+          <p class="error" id="summaryWarning" hidden>Review flagged entries before using these totals.</p>
+          <a class="action" href="#claims" id="showSaved">View my claims</a>
+        </aside>
+      </div>
+      <div class="privacy"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg><span>Your tracking stays in this browser.</span> <a href="#settings">Manage backups</a></div>
+    </section>
+    <div class="screen-head" id="screenHead" hidden>
+      <div><h1 id="pageName"></h1><p id="pageHint"></p></div>
+      <a href="#directory" id="startClaim" class="action"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" />
+  <path d="M12 5v14" />
+</svg>Add a claim</a>
+    </div>
+    <section data-view="settings" hidden>
+      <section class="panel">
+        <h2>Backups and storage</h2>
+        <p class="hint">Your claims and tags belong to this browser and site. To move them here, open the original site, download a backup, then preview and restore it here. A passphrase protects the exported file.</p>
+        <div class="row"><a class="btn" href="https://danielapayne.github.io/FindYourFunds/" target="_blank" rel="noopener noreferrer">Open public site</a>
     <button class="btn" id="openBackup" type="button">Back up</button>
     <button class="btn" id="openRestore" type="button">Restore</button>
     <button class="btn" id="openClear" type="button">Clear all</button>
   </div>
-  <p class="hint">Use a separate claim for each property. Select Approved to enter a total and record payments against it. Payments received is for a single payment without a separate approved entry. Counts reflect tracked sources.</p>
   <div class="row" id="undoTools" hidden><button class="btn" id="undoRestore" type="button">Undo last restore</button><button class="linkbtn" id="forgetUndo" type="button">Remove undo copy</button></div>
   <p id="toolMsg" role="status"></p>
 
@@ -403,8 +182,25 @@
     </div>
   </section>
 
-  <main id="list"></main>
-  <p id="empty" hidden>No sources match that search.</p>
+
+      </section>
+      <section class="panel">
+        <h2>Add to your home screen</h2>
+        <p class="hint">On iPhone or iPad, open in Safari, tap Share and choose Add to Home Screen. In Chrome or Edge, open the browser menu and choose Install or Add to home screen when available. Internet access is required.</p>
+        <button type="button" class="btn primary" id="install" hidden>Install Find Your Funds</button>
+      </section>
+      <p class="meta">Find Your Funds 0.9.0</p>
+    </section>
+    <section data-view="help" hidden>
+  <ol class="steps">
+    <li><b>Say what applies</b><span>Tap the tags that fit you. They point to sources worth a look; they don't decide eligibility.</span></li>
+    <li><b>Search the sources</b><span>Open each site and search your name, former names, and relatives whose heir you are.</span></li>
+    <li><b>Track every result</b><span>Record what you found and where each claim stands. Back up your list so it isn't lost.</span></li>
+  </ol>
+
+  <div class="notice gold">
+    <p><strong>Know what's free.</strong> Official state unclaimed-property searches and claims are free, so be wary of anyone asking for a percentage to claim property you can claim yourself. Some other processes, such as court filings, estates, or tax matters, can involve real fees or need professional help.</p>
+  </div>
 
   <section class="faq" aria-labelledby="faqTitle">
     <h2 id="faqTitle">Questions people ask</h2>
@@ -422,13 +218,178 @@
     <p>U.S. sources. A link check does not verify eligibility or confirm the search form works. Found a broken or outdated link? <a href="https://github.com/DanielAPayne/FindYourFunds/issues" target="_blank" rel="noopener noreferrer">Report it on GitHub</a>.</p>
     <p>This is an information tool, not legal or financial advice.</p>
   </footer>
+
+    </section>
+    <div data-view="wages" hidden>
+  <section class="panel" id="wagePanel" aria-labelledby="wageTitle">
+    <h2 id="wageTitle">Check past employers for back wages</h2>
+    <p class="hint">Searches U.S. Department of Labor records of back wages that employers were found to owe since 2005. Your browser downloads one state's list and searches it on this device, so the employer you type isn't sent anywhere.</p>
+    <form id="wageForm" class="wage-form">
+      <div class="field grow"><label for="wageEmployer">Employer name</label><input id="wageEmployer" autocomplete="off" minlength="2" required placeholder="e.g. Acme Foods"></div>
+      <div class="field"><label for="wageState">State</label><select id="wageState" required></select></div>
+      <div class="field"><label for="wageCity">City (optional)</label><input id="wageCity" autocomplete="off"></div>
+      <button class="btn primary" type="submit" id="wageGo">Search</button>
+    </form>
+    <p id="wageStatus" role="status"></p>
+    <ol id="wageResults" class="wage-results"></ol>
+    <p class="meta" id="wageSource"></p>
+    <p class="meta">The findings period is not a claim deadline. <a href="https://www.dol.gov/agencies/whd/wow" target="_blank" rel="noopener noreferrer">Check Workers Owed Wages directly</a> even if this search has no match. <a href="https://github.com/DanielAPayne/FindYourFunds/actions/workflows/refresh-whd.yml">Refresh history</a></p>
+  </section>
+
+      <a class="related" href="#directory/wages"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="1" />
+  <path d="M7 3v18" />
+  <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />
+</svg> Browse related sources</a>
+    </div>
+    <div data-view="banks" hidden>
+  <section class="panel" id="bankPanel" aria-labelledby="bankTitle">
+    <h2 id="bankTitle">Check banks you've used for failures</h2>
+    <p class="hint">Searches the FDIC's list of every bank that failed or needed FDIC help since 1934, and explains what happened to depositors' money. The recorded state may differ from your branch. The list is searched on this device and the bank name you type isn't sent anywhere.</p>
+    <form id="bankForm" class="wage-form">
+      <div class="field grow"><label for="bankName">Bank name</label><input id="bankName" autocomplete="off" minlength="2" required placeholder="e.g. Washington Mutual"></div>
+      <div class="field"><label for="bankState">State in FDIC record (optional)</label><select id="bankState"></select></div>
+      <button class="btn primary" type="submit" id="bankGo">Search</button>
+    </form>
+    <p id="bankStatus" role="status"></p>
+    <ol id="bankResults" class="wage-results"></ol>
+    <p class="meta" id="bankSource"></p>
+  </section>
+
+      <a class="related" href="#directory/banks"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="1" />
+  <path d="M7 3v18" />
+  <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />
+</svg> Browse related sources</a>
+    </div>
+    <div data-view="local" hidden>
+  <section class="panel" id="localPanel" aria-labelledby="localTitle">
+    <h2 id="localTitle">Check city and county lists</h2>
+    <p class="hint">Choose from ten lists in nine places. <span id="localPlaces"></span> Searches send part of the last or business name and, if supplied, a first initial to the selected public data services. Madison downloads its list without your search terms. Results may miss spelling variants or recent changes.</p>
+    <details><summary>Choose lists and see who receives your search</summary>
+      <div class="row"><button type="button" id="chooseAll" class="linkbtn">Select all</button>
+      <button type="button" id="chooseNone" class="linkbtn">Clear selection</button></div>
+      <div id="placeChoices" class="coverage-options"></div>
+    </details>
+    <form id="localForm" class="wage-form">
+      <div class="field grow"><label for="localLast">Last name or business name</label><input id="localLast" autocomplete="off" minlength="2" required placeholder="e.g. Rivera, or Acme Plumbing"></div>
+      <div class="field"><label for="localFirst">First name (optional)</label><input id="localFirst" autocomplete="off"></div>
+      <button class="btn primary" type="submit" id="localGo">Search</button>
+    </form>
+    <p id="localStatus" role="status"></p>
+    <ul id="localCoverage" class="coverage"></ul>
+    <div id="localResults"></div>
+  </section>
+
+      <a class="related" href="#directory/local"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="18" x="3" y="3" rx="1" />
+  <path d="M7 3v18" />
+  <path d="M20.4 18.9c.2.5-.1 1.1-.6 1.3l-1.9.7c-.5.2-1.1-.1-1.3-.6L11.1 5.1c-.2-.5.1-1.1.6-1.3l1.9-.7c.5-.2 1.1.1 1.3.6Z" />
+</svg> Browse related sources</a>
+    </div>
+    <div data-view="files" hidden>
+  <section class="panel" id="filePanel" aria-labelledby="fileTitle">
+    <h2 id="fileTitle">Check property, music and retirement records</h2>
+    <p class="hint">Search a CSV or compare catalog identifiers against a statement on this device. Files and searches stay in memory. Save only leads you want to track. Exclude sensitive IDs and account numbers.</p>
+    <form id="fileForm">
+      <div class="file-options">
+        <label for="fileMode">What do you want to check?
+          <select id="fileMode">
+            <option value="property">Unclaimed property by owner</option>
+            <option value="plan">Retirement plans by employer</option>
+            <option value="work">Compositions by ISWC or MLC work ID</option>
+            <option value="recording">Sound recordings by ISRC</option>
+          </select>
+        </label>
+        <label id="jurisdictionLabel" for="jurisdiction">Property source
+          <select id="jurisdiction">
+            <option value="ca-claimit">California</option><option value="il-icash">Illinois</option>
+            <option value="mi-unclaimed">Michigan</option><option value="naupa-directory">Other state</option>
+          </select>
+        </label>
+        <div id="fileHelp" class="hint"></div>
+        <label for="recordsFile"><span id="recordsLabel">Records CSV</span>
+          <input type="file" id="recordsFile" accept=".csv,text/csv" required>
+        </label>
+        <label for="catalogFile" id="catalogLabel" hidden>Catalog CSV
+          <input type="file" id="catalogFile" accept=".csv,text/csv">
+        </label>
+        <label for="fileQuery" id="fileQueryLabel"><span id="queryTitle">Owner names, one per line</span>
+          <textarea id="fileQuery" rows="2" autocomplete="off" required></textarea>
+        </label>
+      </div>
+      <button class="btn primary" type="submit" id="scanFile">Check records</button>
+      <button class="btn" type="button" id="resetFile">Clear files and results</button>
+    </form>
+    <p id="fileStatus" role="status"></p>
+    <ol class="wage-results" id="fileResults"></ol>
+  </section>
+
+    </div>
+    <div data-view="directory claims property royalties retirement" hidden>
+      <div id="tracking"></div>
+  <div class="rail" aria-label="Your ledger">
+    <div class="ledger" aria-live="polite">
+      <div class="tile potential"><div class="k">Possible matches (unverified)</div><div class="v" id="t-potential">$0.00</div></div>
+      <div class="tile"><div class="k">Claims filed</div><div class="v" id="t-filed">$0.00</div></div>
+      <div class="tile"><div class="k">Approved, not yet paid</div><div class="v" id="t-approved">$0.00</div></div>
+      <div class="tile received"><div class="k">Payments received</div><div class="v" id="t-received">$0.00</div></div>
+    </div>
+    <div class="progress"><span id="coverage" aria-live="polite"></span><div class="bar" aria-hidden="true"><span id="fill"></span></div></div>
+    <p id="ledgerWarn" hidden></p>
+  </div>
+
+
+      <div class="row" id="relatedTools"><a class="btn" id="compare" href="#files"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2h-4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8" />
+  <path d="M16.706 2.706A2.4 2.4 0 0 0 15 2v5a1 1 0 0 0 1 1h5a2.4 2.4 0 0 0-.706-1.706z" />
+  <path d="M5 7a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 1.732-1" />
+</svg> Check your own CSV files</a><a href="#directory">All sources</a></div>
+      <details class="customize" id="customize">
+        <summary><svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5H3" />
+  <path d="M12 19H3" />
+  <path d="M14 3v4" />
+  <path d="M16 17v4" />
+  <path d="M21 12h-9" />
+  <path d="M21 19h-5" />
+  <path d="M21 5h-7" />
+  <path d="M8 10v4" />
+  <path d="M8 12H3" />
+</svg> Personalize my directory</summary>
+  <section class="panel" aria-labelledby="profileTitle">
+    <h2 id="profileTitle">What applies to you?</h2>
+    <p class="hint">Optional, and saved only in this browser. Tags suggest where to look. They don't establish that you're eligible or that money exists.</p>
+    <div class="chips" id="chips"></div>
+    <div class="row">
+      <label class="toggle disabled" id="onlyLbl"><input type="checkbox" id="only" disabled> Hide sources tagged for other situations</label>
+      <span id="mayInfo"></span>
+      <button class="linkbtn" id="clearProfile" type="button" hidden>Clear tags</button>
+    </div>
+  </section>
+
+
+      </details>
+      <div class="tools">
+        <label class="sr-only" for="q">Search sources</label>
+        <input class="search" id="q" type="search" autocomplete="off" placeholder="Search sources by state, agency or topic">
+        <select id="categoryFilter" aria-label="Filter by category"><option value="">All categories</option></select>
+        <select id="claimFilter" aria-label="Filter by tracking status"><option value="">All statuses</option><option value="saved">Saved claims and notes</option></select>
+        <button class="btn" type="button" id="resetFilters">Reset filters</button>
+      </div>
+      <div class="section-heading"><p id="resultCount" role="status"></p><a href="#settings">Backup &amp; restore</a></div>
+      <details class="how"><summary>How to record a claim</summary>
+  <p class="hint">Use a separate claim for each property. Select Approved to enter a total and record payments against it. Payments received is for a single payment without a separate approved entry. Counts reflect tracked sources.</p>
+
+      </details>
+      <a id="reviewLedger" class="error" href="#claims" hidden>Review flagged entries in My claims</a>
+      <div id="list"></div>
+      <div id="empty" class="panel" hidden><h2 id="emptyTitle">No sources match these filters</h2><p id="emptyHelp"></p><a class="action" href="#home">Explore categories</a></div>
+      <button class="btn" type="button" id="loadMore" hidden>Show more sources</button>
+    </div>
+  </main>
 </div>
-<script src="src/registry.js?v=0.8.0"></script>
-<script src="src/core.js?v=0.8.0"></script>
-<script src="src/leads.js?v=0.8.0"></script>
-<script src="src/local.js?v=0.8.0"></script>
-<script src="src/store.js?v=0.8.0"></script>
-<script src="src/files.js?v=0.8.0"></script>
-<script src="src/app.js?v=0.8.0"></script>
+<script src="src/registry.js?v=0.9.0"></script>
+<script src="src/core.js?v=0.9.0"></script>
+<script src="src/leads.js?v=0.9.0"></script>
+<script src="src/local.js?v=0.9.0"></script>
+<script src="src/store.js?v=0.9.0"></script>
+<script src="src/files.js?v=0.9.0"></script>
+<script src="src/app.js?v=0.9.0"></script>
 </body>
 </html>
