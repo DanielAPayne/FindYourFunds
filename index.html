@@ -172,6 +172,41 @@
     .faq details p { margin: 0 0 14px; font-size: 14.5px; color: var(--ink-soft); }
     footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-soft); }
     footer p { margin: 0 0 8px; }
+    :root { --on-fill: #fff; scroll-padding-top: 215px; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --on-fill: #0c1511; } }
+    :root[data-theme="dark"] { --on-fill: #0c1511; }
+    .btn.primary, .btn.danger, .chip[aria-pressed="true"] { color: var(--on-fill); }
+    .btn, input, textarea, select, .row, .money, .field, .track, summary { max-width: 100%; min-width: 0; }
+    .track textarea, .tools select, .tool-panel input[type=file] { background: var(--bg); color: var(--ink); font: inherit; font-size: 14px; padding: 8px; border-radius: 8px; border: 1px solid var(--line); }
+    .track textarea { resize: vertical; }
+    .payment, .track .money, .track .field-err { flex-basis: 100%; }
+    .payment, .resolution, #restoreSummary, #saveStatus { font-size: 13px; overflow-wrap: anywhere; }
+    .payment .row { align-items: end; }
+    .resolution summary, .panel summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+    .resolution { align-self: center; }
+    .add-claim { margin-top: 10px; }
+    .error, #bankStatus.error, #localStatus.error { color: var(--warn); }
+    .rail { max-height: 40vh; overflow: auto; }
+    .rail:has(.error), #ledgerWarn:not([hidden]) { overflow-wrap: anywhere; }
+    .shortcut { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; padding: 14px 0; font-weight: 600; }
+    .shortcut a, .btn { text-underline-offset: 3px; }
+    .coverage-options { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+    .coverage-options label { cursor: pointer; }
+    .wage-results li, .payment, .hint, .meta, #toolMsg, #localStatus, #fileStatus { overflow-wrap: anywhere; }
+    .wage-results > .btn { justify-self: start; }
+    .file-options { display: grid; gap: 12px; margin: 12px 0; }
+    .file-options label { font-weight: 600; }
+    .file-options input, .file-options select, .file-options textarea { display: block; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; width: 100%; }
+    .file-options textarea { resize: vertical; }
+    .card[data-status="searched_none"], .card[data-status="rejected"] { opacity: 1; }
+    .card { overflow-wrap: anywhere; }
+    @media (max-width: 560px) {
+      :root { scroll-padding-top: 12px; }
+      .rail { max-height: none; }
+      .card, .panel { padding: 14px; }
+      .track .field, .track .money, .resolution, .payment .row .field { width: 100%; flex: 1 1 100%; min-width: 0; }
+      .wage-form .field.grow, .search, .track .field.grow { min-width: 0; flex-basis: 100%; }
+    }
   </style>
 </head>
 <body>
@@ -187,7 +222,13 @@
     </ul>
   </header>
 
-  <div class="notice warn" id="storageWarn" hidden><p>Your browser is blocking storage, so your tracking won't be saved between visits. Use Back up to keep a copy.</p></div>
+  <nav class="shortcut" aria-label="Jump to">
+    <a href="#wagePanel">Wages</a><a href="#bankPanel">Banks</a><a href="#localPanel">Local funds</a>
+    <a href="#filePanel">Property, royalties &amp; plans</a><a href="#tracking">Directory</a>
+    <button type="button" id="showSaved" class="btn primary">My saved claims</button>
+  </nav>
+  <div class="notice warn" id="storageWarn" hidden><p id="storageProblem" role="alert"></p>
+    <button type="button" id="reloadTracking" class="linkbtn">Reload saved version</button></div>
   <div class="notice" id="migrateNote" hidden></div>
 
   <ol class="steps">
@@ -223,14 +264,15 @@
     <p id="wageStatus" role="status"></p>
     <ol id="wageResults" class="wage-results"></ol>
     <p class="meta" id="wageSource"></p>
+    <p class="meta">The findings period is not a claim deadline. <a href="https://www.dol.gov/agencies/whd/wow" target="_blank" rel="noopener noreferrer">Check Workers Owed Wages directly</a> even if this search has no match. <a href="https://github.com/DanielAPayne/FindYourFunds/actions/workflows/refresh-whd.yml">Refresh history</a></p>
   </section>
 
   <section class="panel" id="bankPanel" aria-labelledby="bankTitle">
     <h2 id="bankTitle">Check banks you've used for failures</h2>
-    <p class="hint">Searches the FDIC's list of every bank that failed or needed FDIC help since 1934, and explains what happened to depositors' money. The list is searched on this device; the bank name you type isn't sent anywhere.</p>
+    <p class="hint">Searches the FDIC's list of every bank that failed or needed FDIC help since 1934, and explains what happened to depositors' money. The recorded state may differ from your branch. The list is searched on this device and the bank name you type isn't sent anywhere.</p>
     <form id="bankForm" class="wage-form">
       <div class="field grow"><label for="bankName">Bank name</label><input id="bankName" autocomplete="off" minlength="2" required placeholder="e.g. Washington Mutual"></div>
-      <div class="field"><label for="bankState">State (optional)</label><select id="bankState"></select></div>
+      <div class="field"><label for="bankState">State in FDIC record (optional)</label><select id="bankState"></select></div>
       <button class="btn primary" type="submit" id="bankGo">Search</button>
     </form>
     <p id="bankStatus" role="status"></p>
@@ -240,7 +282,12 @@
 
   <section class="panel" id="localPanel" aria-labelledby="localTitle">
     <h2 id="localTitle">Check city and county lists</h2>
-    <p class="hint">Searches the uncashed-check and unclaimed-property lists that these local governments publish: <span id="localPlaces"></span>. Most lists are searched on the government's own open-data service (some run on Esri's ArcGIS for them), so the name you type is sent there, the same way their official search works. Small lists are downloaded and searched on this device. This site doesn't store your search.</p>
+    <p class="hint">Choose from ten lists in nine places. <span id="localPlaces"></span> Searches send part of the last or business name and, if supplied, a first initial to the selected public data services. Madison downloads its list without your search terms. Results may miss spelling variants or recent changes.</p>
+    <details><summary>Choose lists and see who receives your search</summary>
+      <div class="row"><button type="button" id="chooseAll" class="linkbtn">Select all</button>
+      <button type="button" id="chooseNone" class="linkbtn">Clear selection</button></div>
+      <div id="placeChoices" class="coverage-options"></div>
+    </details>
     <form id="localForm" class="wage-form">
       <div class="field grow"><label for="localLast">Last name or business name</label><input id="localLast" autocomplete="off" minlength="2" required placeholder="e.g. Rivera, or Acme Plumbing"></div>
       <div class="field"><label for="localFirst">First name (optional)</label><input id="localFirst" autocomplete="off"></div>
@@ -251,6 +298,44 @@
     <div id="localResults"></div>
   </section>
 
+  <section class="panel" id="filePanel" aria-labelledby="fileTitle">
+    <h2 id="fileTitle">Check property, music and retirement records</h2>
+    <p class="hint">Search a CSV or compare catalog identifiers against a statement on this device. Files and searches stay in memory. Save only leads you want to track. Exclude sensitive IDs and account numbers.</p>
+    <form id="fileForm">
+      <div class="file-options">
+        <label for="fileMode">What do you want to check?
+          <select id="fileMode">
+            <option value="property">Unclaimed property by owner</option>
+            <option value="plan">Retirement plans by employer</option>
+            <option value="work">Compositions by ISWC or MLC work ID</option>
+            <option value="recording">Sound recordings by ISRC</option>
+          </select>
+        </label>
+        <label id="jurisdictionLabel" for="jurisdiction">Property source
+          <select id="jurisdiction">
+            <option value="ca-claimit">California</option><option value="il-icash">Illinois</option>
+            <option value="mi-unclaimed">Michigan</option><option value="naupa-directory">Other state</option>
+          </select>
+        </label>
+        <div id="fileHelp" class="hint"></div>
+        <label for="recordsFile"><span id="recordsLabel">Records CSV</span>
+          <input type="file" id="recordsFile" accept=".csv,text/csv" required>
+        </label>
+        <label for="catalogFile" id="catalogLabel" hidden>Catalog CSV
+          <input type="file" id="catalogFile" accept=".csv,text/csv">
+        </label>
+        <label for="fileQuery" id="fileQueryLabel"><span id="queryTitle">Owner names, one per line</span>
+          <textarea id="fileQuery" rows="2" autocomplete="off" required></textarea>
+        </label>
+      </div>
+      <button class="btn primary" type="submit" id="scanFile">Check records</button>
+      <button class="btn" type="button" id="resetFile">Clear files and results</button>
+    </form>
+    <p id="fileStatus" role="status"></p>
+    <ol class="wage-results" id="fileResults"></ol>
+  </section>
+
+  <div id="tracking"></div>
   <div class="rail" aria-label="Your ledger">
     <div class="ledger" aria-live="polite">
       <div class="tile potential"><div class="k">Possible matches (unverified)</div><div class="v" id="t-potential">$0.00</div></div>
@@ -259,21 +344,25 @@
       <div class="tile received"><div class="k">Payments received</div><div class="v" id="t-received">$0.00</div></div>
     </div>
     <div class="progress"><span id="coverage" aria-live="polite"></span><div class="bar" aria-hidden="true"><span id="fill"></span></div></div>
+    <div id="saveStatus" role="status"></div>
     <p id="ledgerWarn" hidden></p>
   </div>
 
   <div class="tools">
     <label class="sr-only" for="q">Search sources</label>
     <input class="search" id="q" type="search" placeholder="Search sources, e.g. pension, Illinois, royalties">
+    <select id="claimFilter" aria-label="Filter by tracking status"><option value="">All sources</option><option value="saved">Saved claims and notes</option></select>
     <button class="btn" id="openBackup" type="button">Back up</button>
     <button class="btn" id="openRestore" type="button">Restore</button>
     <button class="btn" id="openClear" type="button">Clear all</button>
   </div>
+  <p class="hint">Use a separate claim for each property. Select Approved to enter a total and record payments against it. Payments received is for a single payment without a separate approved entry. Counts reflect tracked sources.</p>
+  <div class="row" id="undoTools" hidden><button class="btn" id="undoRestore" type="button">Undo last restore</button><button class="linkbtn" id="forgetUndo" type="button">Remove undo copy</button></div>
   <p id="toolMsg" role="status"></p>
 
   <section class="panel tool-panel" id="backupPanel" hidden aria-labelledby="backupTitle">
     <h2 id="backupTitle">Back up your tracking</h2>
-    <p class="hint">Saves your statuses, amounts, notes, and tags to a file. Add a passphrase to encrypt it; without the passphrase it can't be opened, and it can't be recovered.</p>
+    <p class="hint">Saves your statuses, amounts, notes, and tags to a file. Without a passphrase anyone can read the file. Add one to encrypt it and keep it safe. Lost passphrases cannot be recovered.</p>
     <label for="backupPass">Passphrase (optional)</label>
     <input type="password" id="backupPass" autocomplete="new-password">
     <div class="actions">
@@ -295,7 +384,9 @@
     <label for="restorePass">Passphrase (if the backup is encrypted)</label>
     <input type="password" id="restorePass" autocomplete="off">
     <div class="actions">
-      <button class="btn primary" id="restoreGo" type="button">Replace with this backup</button>
+      <button class="btn primary" id="restoreGo" type="button">Preview backup</button>
+      <button class="btn primary" id="confirmRestore" type="button" hidden>Confirm replacement</button>
+      <span id="restoreSummary" role="status"></span>
       <button class="btn" type="button" data-close="restorePanel">Cancel</button>
     </div>
   </section>
@@ -303,6 +394,8 @@
   <section class="panel tool-panel" id="clearPanel" hidden aria-labelledby="clearTitle">
     <h2 id="clearTitle">Clear all tracking?</h2>
     <p class="hint">This deletes every status, amount, note, and tag in this browser. It can't be undone unless you have a backup.</p>
+    <label for="clearPass">Optional backup passphrase. Leave blank for a readable file.</label>
+    <input type="password" id="clearPass" autocomplete="new-password">
     <div class="actions">
       <button class="btn" id="clearBackupFirst" type="button">Download a backup first</button>
       <button class="btn danger" id="clearGo" type="button">Delete everything</button>
@@ -316,24 +409,26 @@
   <section class="faq" aria-labelledby="faqTitle">
     <h2 id="faqTitle">Questions people ask</h2>
     <details><summary>Does this cost anything?</summary><p>This tool is free and has no ads. Official state unclaimed-property searches and claims are generally free. Other processes can cost money: some court funds require a filing, estates may need legal help, and some recovered money is taxable. Each source's badge shows whether searching it is free.</p></details>
-    <details><summary>What happens to my information?</summary><p>There's no account and no server. Your tags and tracking are stored in this browser's local storage and are not sent anywhere by this tool. Sites you open from here have their own privacy policies. Browser data can be cleared, so use Back up to keep a copy.</p></details>
-    <details><summary>Does this search for me?</summary><p>Partly. The back-wage and failed-bank checks search Department of Labor and FDIC data directly in your browser. For everything else, you open each official site and search it yourself, then record the result here. Most agencies don't publish their records in a form a website is allowed to search automatically.</p></details>
+    <details><summary>What happens to my information?</summary><p>Tracking and tags stay in unencrypted browser storage shared by pages on this origin. Keep identity documents and credentials out of notes. Municipal searches send name fragments to selected services. Local file matching, employer and bank searches keep typed terms on this device. Sites you open from here have their own privacy policies. Browser data can be cleared, so use Back up to keep a copy.</p></details>
+    <details><summary>Does this search for me?</summary><p>Partly. The back-wage and failed-bank checks search Department of Labor and FDIC data directly in your browser. You can also search selected local government feeds or compare files you provide. Open official portals separately to verify ownership, sign in or claim. Most agencies don't publish their records in a form a website is allowed to search automatically.</p></details>
     <details><summary>The back-wage check found my employer. Am I owed money?</summary><p>Not necessarily. A result means the Department of Labor found that employer owed back wages to some workers during those dates. If you worked there then, search Workers Owed Wages to see whether money is being held for you, or contact the Wage and Hour Division.</p></details>
     <details><summary>My bank is on the failed-bank list. Is money waiting for me?</summary><p>Usually not. In most failures another bank took over the accounts and they simply continued there. The check says how each failure was handled and flags the ones where unclaimed money is possible, such as when the FDIC paid depositors directly. For those, search the FDIC's unclaimed funds list and your state's unclaimed property.</p></details>
-    <details><summary>Will I find money?</summary><p>There's no guarantee. MissingMoney.com reports that about 1 in 7 people have unclaimed property, often a modest amount. With a common name, most results belong to other people.</p></details>
+    <details><summary>Will I find money?</summary><p>There's no guarantee. People with the same name may appear in the results.</p></details>
     <details><summary>A result has my name. Is it mine?</summary><p>Not necessarily. Check the address and other details against places you've actually lived. You can claim only property that is yours, or that you're entitled to as the heir of a relative who has died. The state verifies identity and address history before paying.</p></details>
     <details><summary>A site asks me to verify I'm human, or the search fails.</summary><p>Official sites use anti-bot checks; complete them when they appear. If a search can't be finished, mark it "Search couldn't be completed" rather than "no match", because a failed search doesn't show that nothing is there.</p></details>
   </section>
 
   <footer>
-    <p>Sources are U.S. sites, link-checked on the date shown on each card. Found a broken or outdated link? <a href="https://github.com/DanielAPayne/FindYourFunds/issues" target="_blank" rel="noopener noreferrer">Report it on GitHub</a>.</p>
+    <p>U.S. sources. A link check does not verify eligibility or confirm the search form works. Found a broken or outdated link? <a href="https://github.com/DanielAPayne/FindYourFunds/issues" target="_blank" rel="noopener noreferrer">Report it on GitHub</a>.</p>
     <p>This is an information tool, not legal or financial advice.</p>
   </footer>
 </div>
-<script src="src/registry.js?v=0.7.0"></script>
-<script src="src/core.js?v=0.7.0"></script>
-<script src="src/leads.js?v=0.7.0"></script>
-<script src="src/local.js?v=0.7.0"></script>
-<script src="src/app.js?v=0.7.0"></script>
+<script src="src/registry.js?v=0.8.0"></script>
+<script src="src/core.js?v=0.8.0"></script>
+<script src="src/leads.js?v=0.8.0"></script>
+<script src="src/local.js?v=0.8.0"></script>
+<script src="src/store.js?v=0.8.0"></script>
+<script src="src/files.js?v=0.8.0"></script>
+<script src="src/app.js?v=0.8.0"></script>
 </body>
 </html>

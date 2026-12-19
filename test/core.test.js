@@ -27,7 +27,9 @@ test("index.html loads every script with the current package version", () => {
   const version = require("../package.json").version;
   const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
   const tags = [...html.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.ok(tags.length >= 4);
+  assert.ok(tags.length >= 6);
+  const files = fs.readFileSync(path.join(__dirname, "..", "src", "files.js"), "utf8");
+  assert.ok(files.includes("src/scan.js?v=" + version + '"'), "worker version should match the page");
   for (const src of tags) assert.equal(src.split("?v=")[1], version, `${src} should end with ?v=${version}`);
 });
 
@@ -90,7 +92,8 @@ test("ledger counts a reference number once across sources", () => {
   }, ids);
   assert.equal(t.buckets.potential, 8000);
   assert.equal(t.duplicates.length, 1);
-  assert.equal(t.duplicates[0].id, "il-icash");
+  assert.equal(t.duplicates[0].id, "missingmoney");
+  assert.equal(t.duplicates[0].first, "il-icash");
 });
 
 test("ledger reports invalid amounts instead of guessing", () => {

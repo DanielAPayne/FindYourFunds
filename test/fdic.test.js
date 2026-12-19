@@ -46,10 +46,10 @@ test("titleCase reads naturally and keeps abbreviations", () => {
   assert.equal(L.titleCase(""), "");
 });
 
-test("describeBankCase flags only resolutions where unclaimed money is plausible", () => {
+test("describeBankCase flags uncertain transfers for verification", () => {
   const d = (type, acquirer = "JPMORGAN CHASE BANK, NA") => L.describeBankCase({ type, acquirer });
-  for (const t of ["PO", "DINB", "IDT", "ABT", "PI"]) assert.equal(d(t).check, true, t);
-  for (const t of ["PA", "P&A", "A/A", "OBAM", "REP", "MGR"]) assert.equal(d(t).check, false, t);
+  for (const t of ["PO", "DINB", "IDT", "ABT", "PI", "P&A"]) assert.equal(d(t).check, true, t);
+  for (const t of ["PA", "A/A", "OBAM", "REP", "MGR"]) assert.equal(d(t).check, false, t);
   assert.match(d("PA").detail, /JPMorgan Chase Bank, NA/);
   assert.match(d("PO", "").detail, /no successor bank/);
   const unknown = d("XYZ");
@@ -68,13 +68,13 @@ test("searchBanks matches names by word prefix, ranks exact first, filters by st
   assert.deepEqual(L.searchBanks(rows, "s"), []);
 });
 
-test("published failed-bank data, if present, came from a real FDIC download", () => {
+test("published failed-bank data has the expected structure for an FDIC download", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const p = path.join(__dirname, "..", "data", "fdic", "failures.json");
-  if (!fs.existsSync(p)) return;
+  assert.ok(fs.existsSync(p));
   const f = L.parseFdicFile(JSON.parse(fs.readFileSync(p, "utf8")));
-  if (f.status === "not_built") { assert.equal(f.rows.length, 0); return; }
+  assert.notEqual(f.status, "not_built");
   assert.ok(f.rows.length > 3000, "file looks like test data, not the FDIC's full list");
   assert.equal(f.rows.length, f.source.records_read - f.source.dropped);
 });

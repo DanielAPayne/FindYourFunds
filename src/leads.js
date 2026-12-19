@@ -30,10 +30,23 @@
 
   const SUFFIXES = new Set(["inc", "incorporated", "llc", "l", "lc", "llp", "lp", "ltd", "limited", "corp", "corporation", "co", "company", "pc", "pllc", "plc", "the", "dba"]);
 
+  function validDate(v) {
+    return /^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+  }
+  function hasPrefixes(words, query) {
+    const available = [...words];
+    for (const token of [...query].sort((a, b) => b.length - a.length)) {
+      const i = available.findIndex((w) => w.startsWith(token));
+      if (i < 0) return false;
+      available.splice(i, 1);
+    }
+    return true;
+  }
+
   /* Lowercase, unify "&", drop punctuation and legal-entity suffixes. Keeps meaningful words. */
   function normalizeEmployer(name) {
     const words = String(name || "")
-      .toLowerCase()
+      .normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase()
       .replace(/&/g, " and ")
       .replace(/['’]/g, "")
       .replace(/[^a-z0-9]+/g, " ")
@@ -60,7 +73,7 @@
     if (!m) return "";
     const y = Number(m[1]);
     if (y < 1950 || y > maxYear) return "";
-    return `${m[1]}-${m[2]}-${m[3]}`;
+    return validDate(m[0]) ? m[0] : "";
   }
 
   /* Throws if the source data is missing a required field. Returns the field map that was found. */
@@ -130,7 +143,7 @@
       for (const n of names) {
         if (n === q) { best = 3; break; }
         const words = n.split(" ");
-        if (qWords.every((qw) => words.some((w) => w.startsWith(qw)))) best = Math.max(best, n.startsWith(q) ? 2 : 1);
+        if (hasPrefixes(words, qWords)) best = Math.max(best, n.startsWith(q) ? 2 : 1);
       }
       if (!best) continue;
       if (city && !normalizeEmployer(row[3]).startsWith(city)) continue;
@@ -146,6 +159,13 @@
       throw new Error("Back-wage data file is missing or damaged.");
     }
     if (JSON.stringify(obj.columns) !== JSON.stringify(WHD_COLUMNS)) throw new Error("Back-wage data file has an unexpected layout.");
+    for (const r of obj.rows) {
+      if (!Array.isArray(r) || r.length !== WHD_COLUMNS.length || !r.slice(0, 7).every((x) => typeof x === "string")
+          || !/^\d+$/.test(r[0]) || !(r[1].trim() || r[2].trim())
+          || (r[5] && !validDate(r[5])) || (r[6] && !validDate(r[6])) || (r[5] && r[6] && r[5] > r[6])
+          || !Number.isSafeInteger(r[7]) || r[7] <= 0 || !Number.isSafeInteger(r[8]) || r[8] < 0)
+        throw new Error("Invalid back-wage row.");
+    }
     return obj;
   }
 
@@ -167,7 +187,7 @@
     ABT:   { group: "transfer", check: true,  label: "Insured deposits paid out by another bank" },
     PI:    { group: "insured",  check: true,  label: "Only insured deposits moved to another bank" },
     PA:    { group: "assumed",  check: false, label: "All deposits moved to another bank" },
-    "P&A": { group: "assumed",  check: false, label: "Deposits moved to another bank" },
+    "P&A": { group: "uncertain", check: true, label: "Deposit transfer with uncertain coverage" },
     "A/A": { group: "assisted", check: false, label: "FDIC assisted the bank" },
     OBAM:  { group: "assisted", check: false, label: "FDIC assistance while the bank stayed open" },
     REP:   { group: "assisted", check: false, label: "Taken over by regulators, then sold" },
@@ -184,6 +204,7 @@
       payout: "There was no successor bank. The FDIC paid insured depositors directly, and money nobody collected may still be held by the FDIC or turned over to the state's unclaimed property program.",
       transfer: `${acq || "Another bank"} paid insured deposits on the FDIC's behalf. Payments nobody collected may still be held by the FDIC or the state.`,
       insured: `Insured deposits moved to ${acq || "another bank"}. Amounts above the insurance limit were handled by the FDIC as receiver, which may have paid uninsured depositors a share later.`,
+      uncertain: "The record does not distinguish a transfer of all deposits from one limited to insured deposits. Check with the FDIC.",
       assumed: `Accounts moved to ${acq || "the acquiring bank"} and usually continued there. If the account later went unused, check that bank or your state's unclaimed property.`,
       assisted: "The bank generally stayed open, so accounts usually continued as normal.",
     }[t.group];
@@ -210,7 +231,8 @@
     if (!m) return "";
     const y = Number(m[3]);
     if (y < 1930 || y > (maxYear || new Date().getUTCFullYear() + 1)) return "";
-    return `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    const date = `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
+    return validDate(date) ? date : "";
   }
 
   function unwrapFdic(body) {
@@ -258,7 +280,7 @@
       if (n === q || core === q) score = 3;
       else {
         const words = n.split(" ");
-        if (qWords.every((qw) => words.some((w) => w.startsWith(qw)))) score = n.startsWith(q) ? 2 : 1;
+        if (hasPrefixes(words, qWords)) score = n.startsWith(q) ? 2 : 1;
       }
       if (score) out.push({ score, row });
     }
@@ -271,6 +293,11 @@
       throw new Error("Failed-bank data file is missing or damaged.");
     }
     if (JSON.stringify(obj.columns) !== JSON.stringify(FDIC_COLUMNS)) throw new Error("Failed-bank data file has an unexpected layout.");
+    for (const r of obj.rows) {
+      if (!Array.isArray(r) || r.length !== FDIC_COLUMNS.length || !r.every((x) => typeof x === "string")
+          || !r[1].trim() || !US_STATES.includes(r[3]) || !validDate(r[4]) || !r[5].trim())
+        throw new Error("Invalid FDIC row.");
+    }
     return obj;
   }
 

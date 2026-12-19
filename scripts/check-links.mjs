@@ -16,8 +16,14 @@ async function check(url) {
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
     const res = await fetch(url, { redirect: "follow", signal: ctrl.signal, headers: { "user-agent": UA, accept: "text/html" } });
-    res.body?.cancel().catch(() => {});
     const code = res.status;
+    if (code < 400 && res.headers.get("content-type")?.includes("text/html")) {
+      const html = await res.text();
+      if (/<(?:title|h1)[^>]*>[^<]*(?:404|page not found|page cannot be found)/i.test(html))
+        return { code: "soft-404", result: "broken" };
+      if (url.includes("/UnclaimedFunds/Search") && !/unclaimed (?:insurance )?funds/i.test(html))
+        return { code: "check-form", result: "unconfirmed" };
+    } else res.body?.cancel().catch(() => {});
     if (code < 400) return { code, result: "ok" };
     if ([401, 403, 405, 429].includes(code) || code >= 500) return { code, result: "unconfirmed" };
     return { code, result: "broken" };

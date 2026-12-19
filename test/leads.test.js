@@ -64,18 +64,14 @@ test("searchEmployer ranks exact names first and can narrow by city", () => {
   assert.deepEqual(L.searchEmployer(IL, "acme", { city: "chicago" }).map((c) => c.case_id).sort(), ["1001", "1005"]);
 });
 
-test("published back-wage data, if present, came from a real DOL download", () => {
+test("published back-wage data has the expected structure for a DOL download", () => {
   const fs = require("node:fs");
   const path = require("node:path");
   const idxPath = path.join(__dirname, "..", "data", "whd", "index.json");
-  if (!fs.existsSync(idxPath)) return; // not built yet: the page shows the "not available yet" state
+  assert.ok(fs.existsSync(idxPath));
   const idx = JSON.parse(fs.readFileSync(idxPath, "utf8"));
   assert.equal(idx.format, "fyf-whd-index");
-  if (idx.status === "not_built") {
-    assert.deepEqual(idx.states, {}, "placeholder index must not list states");
-    assert.deepEqual(fs.readdirSync(path.dirname(idxPath)), ["index.json"], "placeholder must have no state files");
-    return;
-  }
+  assert.equal(Object.keys(idx.states).length, L.US_STATES.length);
   assert.ok(idx.source.records_read > 10000, "index looks like test data, not a real DOL download");
   for (const [st, info] of Object.entries(idx.states)) {
     const shard = L.parseShard(JSON.parse(fs.readFileSync(path.join(path.dirname(idxPath), info.file), "utf8")));
