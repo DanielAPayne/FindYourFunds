@@ -2,7 +2,7 @@
 
 A free U.S. directory, discovery tool and personal claim tracker. Use the results to decide where to investigate. A name, employer, bank or catalog match does not establish ownership, eligibility or payment.
 
-[Public site](https://danielapayne.github.io/FindYourFunds/) · [Roadmap](docs/ROADMAP.md) · [Product objectives](docs/SPEC.md) · [File formats and checks](docs/REVIEW.md)
+[Public site](https://danielapayne.github.io/FindYourFunds/) · [Household guide](docs/HOUSEHOLD_GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Product objectives](docs/SPEC.md) · [File formats and checks](docs/REVIEW.md)
 
 ## Using the app
 
