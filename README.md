@@ -1,5 +1,7 @@
 # Find Your Funds
 
+[![Tracker CI](https://github.com/DanielAPayne/FindYourFunds/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/DanielAPayne/FindYourFunds/actions/workflows/ci.yml)
+
 A free U.S. directory, discovery tool and personal claim tracker. Use the results to decide where to investigate. A name, employer, bank or catalog match does not establish ownership, eligibility or payment.
 
 [Public site](https://danielapayne.github.io/FindYourFunds/) · [Household guide](docs/HOUSEHOLD_GUIDE.md) · [Roadmap](docs/ROADMAP.md) · [Product objectives](docs/SPEC.md) · [File formats and checks](docs/REVIEW.md)
@@ -35,6 +37,18 @@ Municipal searches send a name fragment and optional first initial to selected p
 Back up before upgrading. Close older tabs before editing in a new release. Version 0.8 reads prior tracker data, writes a single versioned snapshot on edit and accepts valid version 1 backups. The new backup format is version 2. Use a passphrase to encrypt the backup. Blank passphrases create readable files. Lost passphrases cannot be recovered. Preview a restore and confirm replacement. A local undo copy of the previous tracker remains until removed, restored, replaced again or cleared. **Clear all** removes tracking, tags, previous data and the undo copy. Downloaded files remain on your device.
 
 Safe writes require HTTPS or localhost and a browser with Web Locks. A failed save or a conflicting edit is flagged. Keep a copy of unsaved entries before reloading. No account sync or device recovery is provided.
+
+## Privacy case study · Keeping cleared records from coming back
+
+A household clears its tracker in one tab. Another tab still has an older copy and saves a note. With a simple last-write-wins policy, that note could restore data the household intended to remove. This is a synthetic regression scenario.
+
+**Decision.** Serialize writes with Web Locks and check the versioned snapshot before accepting edits. A lock alone would still let an outdated tab write after the clear finished. Independent edits can merge. Overlapping or stale edits require attention.
+
+**Verification.** The unit suite checks merging, conflicts and writes after clearing. A separate [two-tab browser test](test/browser.py) clears one tab, edits the other and checks both the unsaved warning and the empty stored data. The CI result below covers the unit suite only.
+
+**Limit.** Clearing the tracker cannot retract a downloaded backup. Storage on the device remains unencrypted, and a browser without the required locking support cannot safely save changes.
+
+**[Verified CI run at a8f8850](https://github.com/DanielAPayne/FindYourFunds/actions/runs/50923413209/job/157197497020)** · 65 tests passed on Node 22 with no skips. The workflow also checked the tracker CSV and JavaScript syntax.
 
 ## Development and release
 
